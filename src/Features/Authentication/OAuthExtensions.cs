@@ -1,6 +1,9 @@
 using Aptabase.Features;
 using Aptabase.Features.Authentication;
 using Microsoft.AspNetCore.Authentication.OAuth;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using System.Security.Claims;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -172,6 +175,75 @@ public static class OAuthExtensions
                     var logger = context.HttpContext.RequestServices.GetRequiredService<ILogger<OAuthHandler<OAuthOptions>>>();
 
                     logger.LogError("OAuth Remote Failure: {message}", context.Failure?.Message);
+                    context.Response.Redirect($"{env.SelfBaseUrl}/auth?error=oauth_failed");
+                    context.HandleResponse();
+                    return Task.CompletedTask;
+                }
+            };
+        });
+    }
+
+    public static AuthenticationBuilder AddOidc(this AuthenticationBuilder builder, EnvSettings env)
+    {
+        if (string.IsNullOrWhiteSpace(env.OAuthOidcAuthority) || string.IsNullOrWhiteSpace(env.OAuthOidcClientId))
+            return builder;
+
+        return builder.AddOpenIdConnect("oidc", o =>
+        {
+            o.Authority = env.OAuthOidcAuthority;
+            o.ClientId = env.OAuthOidcClientId;
+            o.ClientSecret = env.OAuthOidcClientSecret;
+            o.ResponseType = "code";
+            o.CallbackPath = new PathString("/api/_auth/oidc/callback");
+            o.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+            o.SaveTokens = false;
+            o.GetClaimsFromUserInfoEndpoint = true;
+            o.Scope.Clear();
+            foreach (var scope in env.OAuthOidcScopes.Count == 0 ? ["openid", "profile", "email"] : env.OAuthOidcScopes)
+                o.Scope.Add(scope);
+            o.CorrelationCookie.SameSite = env.IsDevelopment ? SameSiteMode.Unspecified : SameSiteMode.None;
+            o.CorrelationCookie.HttpOnly = true;
+            o.CorrelationCookie.IsEssential = true;
+            o.CorrelationCookie.SecurePolicy = env.IsDevelopment
+                ? CookieSecurePolicy.SameAsRequest
+                : CookieSecurePolicy.Always;
+            o.Events = new OpenIdConnectEvents
+            {
+                OnAccessDenied = context =>
+                {
+                    context.HandleResponse();
+                    context.Response.Redirect($"{env.SelfBaseUrl}/auth");
+                    return Task.CompletedTask;
+                },
+                OnTicketReceived = async context =>
+                {
+                    var principal = context.Principal ?? throw new Exception("OIDC returned no identity");
+                    var subject = principal.FindFirstValue("sub");
+                    var email = principal.FindFirstValue(ClaimTypes.Email) ?? principal.FindFirstValue("email");
+                    var role = principal.FindFirstValue(ClaimTypes.Role) ?? principal.FindFirstValue("role");
+                    if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(email))
+                        throw new Exception("OIDC identity must provide sub and email claims");
+                    if (role is not ("admin" or "superadmin"))
+                        throw new Exception("OIDC identity is not an Aptabase administrator");
+
+                    var name = principal.FindFirstValue(ClaimTypes.Name)
+                        ?? principal.FindFirstValue("name")
+                        ?? email;
+                    var authService = context.HttpContext.RequestServices.GetRequiredService<IAuthService>();
+                    var user = await authService.FindOrCreateAccountWithOAuthAsync(
+                        name, email, "oidc", subject, context.HttpContext.RequestAborted);
+                    var identity = new ClaimsIdentity(context.Principal.Identity
+                        ?? throw new Exception("OIDC returned no identity"));
+                    identity.AddClaim(new Claim("id", user.Id.ToString()));
+                    identity.AddClaim(new Claim("name", user.Name));
+                    identity.AddClaim(new Claim("email", user.Email));
+                    identity.AddClaim(new Claim("aptabase_role", role));
+                    context.Principal = new ClaimsPrincipal(identity);
+                },
+                OnRemoteFailure = context =>
+                {
+                    var logger = context.HttpContext.RequestServices.GetRequiredService<ILogger<OpenIdConnectHandler>>();
+                    logger.LogError(context.Failure, "OIDC remote authentication failed");
                     context.Response.Redirect($"{env.SelfBaseUrl}/auth?error=oauth_failed");
                     context.HandleResponse();
                     return Task.CompletedTask;

@@ -23,6 +23,7 @@ using FluentMigrator.Runner;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Hosting;
 using System.Net.Http.Headers;
@@ -104,7 +105,7 @@ public partial class Program
                             options.Cookie.IsEssential = true;
                             options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
                             options.Cookie.MaxAge = TimeSpan.FromDays(365);
-                        }).AddGitHub(appEnv).AddGoogle(appEnv);
+                        }).AddGitHub(appEnv).AddGoogle(appEnv).AddOidc(appEnv);
 
         builder.Services.AddRateLimiter(c =>
         {
@@ -265,8 +266,24 @@ public partial class Program
         app.UseMiddleware<ExceptionMiddleware>();
         app.UseRateLimiter();
         app.UseCors();
-        app.UseAuthentication();
-        app.UseQueryApi();
+         app.UseAuthentication();
+         app.Use(async (context, next) =>
+         {
+             if (context.User.Identity?.IsAuthenticated == true
+                 && !context.HasAptabaseWriteAccess()
+                 && !HttpMethods.IsGet(context.Request.Method)
+                 && !HttpMethods.IsHead(context.Request.Method)
+                 && !HttpMethods.IsOptions(context.Request.Method)
+                 && !context.Request.Path.StartsWithSegments("/api/_auth"))
+             {
+                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                 await context.Response.WriteAsJsonAsync(new { error = "read_only_account" });
+                 return;
+             }
+
+             await next();
+         });
+         app.UseQueryApi();
         app.MapControllers();
         app.UseResponseCaching();
 

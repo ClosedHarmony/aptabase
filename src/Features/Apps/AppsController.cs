@@ -97,10 +97,10 @@ public class AppsController : Controller
               ON s.app_id = a.id
               INNER JOIN users u
               ON u.id = a.owner_id
-              WHERE (a.owner_id = @userId OR s.email = @userEmail)
+               WHERE (@isAdministrator OR a.owner_id = @userId OR s.email = @userEmail)
               AND a.deleted_at IS NULL
-              GROUP BY a.id, a.name, a.icon_path, a.app_key, u.lock_reason
-              ORDER by a.name", new { userId = user.Id, userEmail = user.Email });
+               GROUP BY a.id, a.name, a.icon_path, a.app_key, u.lock_reason
+               ORDER by a.name", new { userId = user.Id, userEmail = user.Email, isAdministrator = user.Role is "admin" or "superadmin" });
               
         return Ok(apps);
     }
@@ -145,11 +145,11 @@ public class AppsController : Controller
               INNER JOIN users u
               ON u.id = a.owner_id
               WHERE a.id = @appId
-              AND (a.owner_id = @userId OR s.email = @userEmail)
+               AND (@isAdministrator OR a.owner_id = @userId OR s.email = @userEmail)
               AND a.deleted_at IS NULL
               GROUP BY a.id, a.name, a.icon_path, a.app_key, u.lock_reason
               ORDER by a.name",
-            new { appId, userId = user.Id, userEmail = user.Email }
+             new { appId, userId = user.Id, userEmail = user.Email, isAdministrator = user.Role is "admin" or "superadmin" }
         );
 
         return Ok(app);

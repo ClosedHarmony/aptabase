@@ -22,6 +22,10 @@ public static class AuthExtensions
         var id = context.User.FindFirst(x => x.Type == "id")?.Value ?? "";
         var email = context.User.FindFirst(x => x.Type == "email")?.Value ?? "";
         var name = context.User.FindFirst(x => x.Type == "name")?.Value ?? "";
-        return new UserIdentity(id, name, email);
+        var role = context.User.FindFirst(x => x.Type == "aptabase_role")?.Value ?? "";
+        return new UserIdentity(id, name, email, role);
     }
+
+    public static bool HasAptabaseWriteAccess(this HttpContext context)
+        => string.Equals(context.User.FindFirst("aptabase_role")?.Value, "superadmin", StringComparison.OrdinalIgnoreCase);
 }

@@ -47,6 +47,9 @@ public class AuthController : Controller
     [HttpPost("/api/_auth/signin")]
     public async Task<IActionResult> SignIn([FromBody] SignInBodyRequest body, CancellationToken cancellationToken)
     {
+        if (!_env.EmailLoginEnabled)
+            return NotFound(new { });
+
         var found = await _authService.SendSignInEmailAsync(body.Email.Trim(), cancellationToken);
 
         if (!found)
@@ -59,6 +62,9 @@ public class AuthController : Controller
     [EnableRateLimiting("SignUp")]
     public async Task<IActionResult> Register([FromBody] RegisterBodyRequest body, CancellationToken cancellationToken)
     {
+        if (!_env.EmailLoginEnabled)
+            return NotFound(new { });
+
         await _authService.SendRegisterEmailAsync(body.Name.Trim(), body.Email.Trim(), cancellationToken);
         return Ok(new { });
     }
@@ -81,13 +87,24 @@ public class AuthController : Controller
         return Challenge(new AuthenticationProperties { RedirectUri = ConsentCookie.PostSignInUrl(HttpContext) }, "google");
     }
 
+    [HttpGet("/api/_auth/oidc")]
+    public IActionResult Oidc()
+    {
+        if (string.IsNullOrWhiteSpace(_env.OAuthOidcAuthority) || string.IsNullOrWhiteSpace(_env.OAuthOidcClientId))
+            return NotFound(new { });
+
+        return Challenge(new AuthenticationProperties { RedirectUri = ConsentCookie.PostSignInUrl(HttpContext) }, "oidc");
+    }
+
     [HttpGet("/api/_auth/providers")]
     public IActionResult Providers()
     {
         return Ok(new
         {
             github = !string.IsNullOrWhiteSpace(_env.OAuthGitHubClientId) && !string.IsNullOrWhiteSpace(_env.OAuthGitHubClientSecret),
-            google = !string.IsNullOrWhiteSpace(_env.OAuthGoogleClientId) && !string.IsNullOrWhiteSpace(_env.OAuthGoogleClientSecret)
+            google = !string.IsNullOrWhiteSpace(_env.OAuthGoogleClientId) && !string.IsNullOrWhiteSpace(_env.OAuthGoogleClientSecret),
+            oidc = !string.IsNullOrWhiteSpace(_env.OAuthOidcAuthority) && !string.IsNullOrWhiteSpace(_env.OAuthOidcClientId),
+            email = _env.EmailLoginEnabled
         });
     }
 
@@ -129,6 +146,9 @@ public class AuthController : Controller
     [HttpGet("/api/_auth/continue")]
     public async Task<IActionResult> HandleMagicLink([FromQuery] string token, CancellationToken cancellationToken)
     {
+        if (!_env.EmailLoginEnabled)
+            return Redirect($"{_env.SelfBaseUrl}/auth");
+
         try
         {
             var result = _tokenManager.ParseAuthToken(token);

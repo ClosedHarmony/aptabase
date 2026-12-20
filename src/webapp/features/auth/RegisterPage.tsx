@@ -7,6 +7,7 @@ import { LegalNotice } from "./LegalNotice";
 import { RegionSwitch } from "./RegionSwitch";
 import { SignInWithGitHub } from "./SignInWithGitHub";
 import { SignInWithGoogle } from "./SignInWithGoogle";
+import { SignInWithOidc } from "./SignInWithOidc";
 import { Logo } from "./Logo";
 import { Button } from "@components/Button";
 import { TextInput } from "@components/TextInput";
@@ -40,7 +41,7 @@ export function Component() {
   const [status, setStatus] = useState<FormStatus>("idle");
 
   const providers = useOAuthProviders();
-  const showOAuth = providers.github || providers.google;
+  const showOAuth = providers.github || providers.google || providers.oidc;
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -65,19 +66,22 @@ export function Component() {
               <div className="space-y-2">
                 {providers.github && <SignInWithGitHub />}
                 {providers.google && <SignInWithGoogle />}
+                {providers.oidc && <SignInWithOidc />}
               </div>
-              <div className="relative my-4">
-                <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                  <div className="w-full border-t" />
+              {providers.email && (
+                <div className="relative my-4">
+                  <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                    <div className="w-full border-t" />
+                  </div>
+                  <div className="relative flex justify-center text-sm">
+                    <span className="px-2 bg-muted">OR</span>
+                  </div>
                 </div>
-                <div className="relative flex justify-center text-sm">
-                  <span className="px-2 bg-muted">OR</span>
-                </div>
-              </div>
+              )}
             </>
           )}
 
-          <form onSubmit={handleSubmit} className="flex flex-col space-y-4">
+          {providers.email && <form onSubmit={handleSubmit} className="flex flex-col space-y-4">
             <TextInput
               label="Name"
               name="name"
@@ -100,7 +104,7 @@ export function Component() {
             <p className="text-center text-sm h-10 text-muted-foreground">
               <StatusMessage status={status} />
             </p>
-          </form>
+          </form>}
         </div>
         <LegalNotice operation="signup" />
         <RegionSwitch />

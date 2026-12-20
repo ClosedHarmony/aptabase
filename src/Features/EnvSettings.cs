@@ -78,6 +78,17 @@ public class EnvSettings
     // Variable Name: OAUTH_GOOGLE_CLIENT_SECRET
     public string OAuthGoogleClientSecret { get; private set; } = "";
 
+    // Generic OpenID Connect provider. Discovery is loaded from the authority URL.
+    // Variable Names: OAUTH_OIDC_AUTHORITY, OAUTH_OIDC_CLIENT_ID,
+    // OAUTH_OIDC_CLIENT_SECRET, OAUTH_OIDC_SCOPES
+    public string OAuthOidcAuthority { get; private set; } = "";
+    public string OAuthOidcClientId { get; private set; } = "";
+    public string OAuthOidcClientSecret { get; private set; } = "";
+    public IReadOnlyList<string> OAuthOidcScopes { get; private set; } = [];
+
+    // Variable Name: AUTH_EMAIL_LOGIN_ENABLED (default: true)
+    public bool EmailLoginEnabled { get; private set; } = true;
+
     //  The following properties are derived from the other settings
     public bool IsManagedCloud => Region == "EU" || Region == "US";
     public bool IsBillingEnabled => IsManagedCloud || IsDevelopment;
@@ -109,6 +120,11 @@ public class EnvSettings
     public static IReadOnlySet<string> ParseEmailList(string value)
         => value.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    public static IReadOnlyList<string> ParseScopes(string value)
+        => value.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
     public string EtcDirectoryPath { get; private set; } = "";
 
     // Master switch for the query API: the OAuth authorization server, /api/v1 and /mcp.
@@ -190,6 +206,11 @@ public class EnvSettings
             OAuthGitHubClientSecret = Get("OAUTH_GITHUB_CLIENT_SECRET"),
             OAuthGoogleClientId = Get("OAUTH_GOOGLE_CLIENT_ID"),
             OAuthGoogleClientSecret = Get("OAUTH_GOOGLE_CLIENT_SECRET"),
+            OAuthOidcAuthority = Get("OAUTH_OIDC_AUTHORITY").TrimEnd('/'),
+            OAuthOidcClientId = Get("OAUTH_OIDC_CLIENT_ID"),
+            OAuthOidcClientSecret = Get("OAUTH_OIDC_CLIENT_SECRET"),
+            OAuthOidcScopes = ParseScopes(Get("OAUTH_OIDC_SCOPES")),
+            EmailLoginEnabled = GetBoolOrDefault("AUTH_EMAIL_LOGIN_ENABLED", true),
 
             // On the container, the etc directory is mounted at ./etc
             // But during development, it's at ../etc
@@ -271,6 +292,12 @@ public class EnvSettings
     {
         var value = Environment.GetEnvironmentVariable(name) ?? "";
         return bool.TryParse(value, out var result) && result;
+    }
+
+    private static bool GetBoolOrDefault(string name, bool defaultValue)
+    {
+        var value = Environment.GetEnvironmentVariable(name) ?? "";
+        return value.Length == 0 ? defaultValue : bool.Parse(value);
     }
 
     private static string MustGet(string name)
