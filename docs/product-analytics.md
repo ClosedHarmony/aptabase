@@ -41,7 +41,9 @@ with the existing build-mode selector.
 | Recommended event vocabulary | Supported in server catalog |
 | DebugView | Supported through existing live session queries |
 | Audiences | Initial server-side definition and member query supported |
-| Conversions, funnels, retention | Planned |
+| Conversions | Initial event configuration and bounded report supported |
+| Funnels | Initial step configuration and bounded report supported |
+| Retention | Initial 1/7/30 day cohort report supported |
 | Attribution | Planned |
 | Revenue and LTV | Planned |
 | Export integration | Existing export path, product analytics export extensions planned |
@@ -70,3 +72,27 @@ matching event time, last seen time, event count, and session count.
 The migration is `0021_ProductAudiences`. Rolling back removes only audience
 definitions and leaves event data intact. Existing event ingestion and
 dashboard queries continue to work without this table.
+
+## Conversions, funnels, and retention
+
+Definitions are stored in Postgres by migration `0022_ProductAnalysisDefinitions`.
+The endpoints are:
+
+- `GET/POST /api/_apps/{appId}/conversions`
+- `GET /api/_apps/{appId}/conversions/{conversionId}/report`
+- `GET/POST /api/_apps/{appId}/funnels`
+- `GET /api/_apps/{appId}/funnels/{funnelId}/report`
+- `GET /api/_apps/{appId}/retention`
+
+Reports accept `from`, `to`, `mode`, and `group_by`. The default window is the
+last 30 days, the maximum window is 365 days, and `mode` is `user` or
+`session`. Supported groups are `all`, `platform`, `app_version`, and
+`country`. Funnel definitions contain 2 through 10 event names. Responses are
+capped at 100 groups or rows. Conversion reports calculate the converted
+identity count over all identities in the same window. Funnel rates are
+calculated against the first step. Retention returns cohort size and the
+number of identities active on day 1, day 7, and day 30.
+
+Rolling back migration `0022_ProductAnalysisDefinitions` removes definitions
+only. It does not delete event data or affect ingestion. Existing reports
+return no configured definitions after rollback.
