@@ -7,6 +7,33 @@ namespace Aptabase.UnitTests.Features.Ingestion;
 
 public class EventBodyTests
 {
+    [Theory]
+    [InlineData("contact a@example.test")]
+    [InlineData("+86 138 1234 5678")]
+    [InlineData(13812345678L)]
+    [InlineData(2024301234567L)]
+    [InlineData("Bearer sample")]
+    [InlineData("Cookie: sid=sample")]
+    [InlineData("?access_token=sample")]
+    [InlineData("eyJabc.def.ghi")]
+    public void PrivateValuesAreRejectedEvenUnderOrdinaryKeys(object value)
+    {
+        var body = new EventBody { EventName = "search", SessionId = "s", Timestamp = DateTime.UtcNow };
+        var logger = new LoggerFactory().CreateLogger<EventBody>();
+        var props = JsonSerializer.SerializeToDocument(new { label = value });
+        body.UserProperties = props;
+        body.IsValid(logger).Item1.Should().BeFalse();
+        body.UserProperties = null;
+        body.Props = JsonSerializer.SerializeToDocument(props.RootElement.GetRawText());
+        var result = body.IsValid(logger);
+        result.Item1.Should().BeFalse();
+        result.Item2.Should().NotContain(value.ToString()!);
+        body.Props = JsonSerializer.SerializeToDocument(new { label = new[] { value } });
+        body.IsValid(logger).Item1.Should().BeFalse();
+        body.Props = JsonSerializer.SerializeToDocument(new { label = "courses", count = 12, value_micros = 2500000 });
+        body.IsValid(logger).Item1.Should().BeTrue();
+    }
+
     [Fact]
     public void Past_dates_should_bot_be_changed()
     {

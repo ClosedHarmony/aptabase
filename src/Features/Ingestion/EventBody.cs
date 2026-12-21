@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Aptabase.Features.Ingestion;
 
@@ -188,11 +189,11 @@ public class EventBody
                 if (TryParseDocument(valueAsString, out var doc) && doc is not null)
                     Props = doc;
                 else 
-                    return (false, $"Props must be an object or a valid stringified JSON, was: {Props.RootElement.GetRawText()}");
+                    return (false, "Props must be an object or valid stringified JSON.");
             }
 
             if (Props.RootElement.ValueKind != JsonValueKind.Object)
-                return (false, $"Props must be an object or a valid stringified JSON, was: {Props.RootElement.GetRawText()}");
+                return (false, "Props must be an object or valid stringified JSON.");
 
             if (Props.RootElement.GetRawText().Length > 64 * 1024)
                 return (false, "Props must be less than or equal to 65536 bytes.");
@@ -206,10 +207,10 @@ public class EventBody
                     return (false, "Property key must not be empty.");
 
                 if (prop.Name.Length > 40)
-                    return (false, $"Property key '{prop.Name}' must be less than or equal to 40 characters. Props was: {Props.RootElement.GetRawText()}");
+                    return (false, "Property keys must be at most 40 characters.");
 
-                if (IsSensitiveKey(prop.Name))
-                    return (false, $"Property key '{prop.Name}' is not allowed.");
+                if (IsSensitiveKey(prop.Name) || ContainsPrivateData(prop.Value))
+                    return (false, "Property contains restricted data.");
             }
         }
 
@@ -217,7 +218,7 @@ public class EventBody
             return (false, "EventId is not valid.");
         if (!string.IsNullOrEmpty(InstallationId) && !IsSafeIdentifier(InstallationId, 128))
             return (false, "InstallationId is not valid.");
-        if (!string.IsNullOrEmpty(AccountId) && !IsSafeIdentifier(AccountId, 128))
+        if (!string.IsNullOrEmpty(AccountId) && (!IsSafeIdentifier(AccountId, 128) || PrivateValue.IsMatch(AccountId)))
             return (false, "AccountId is not valid.");
         Source = string.IsNullOrEmpty(Source) ? "legacy" : Source;
         ConsentState = string.IsNullOrEmpty(ConsentState) ? "unknown" : ConsentState;
@@ -234,7 +235,21 @@ public class EventBody
     private static bool IsSafeIdentifier(string value, int maxLength)
         => value.Length <= maxLength && value.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' or ':');
 
-    private static bool IsSensitiveKey(string key) =>
+    private static readonly Regex PrivateValue = new(
+        @"@|(?:^|[^a-z0-9-])(?:(?:\+?86[ -]?)?1[3-9][0-9][ -]?[0-9]{4}[ -]?[0-9]{4}|20[0-9]{9,11}|\+[1-9][0-9]{7,14})(?:$|[^a-z0-9])|\bbearer\s+|\beyJ[\w-]+\.[\w-]+\.[\w-]+|(?:token|cookie|sessionid|password|authorization|学号|用户名)\s*[:=：]",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    private static bool ContainsPrivateData(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => PrivateValue.IsMatch(value.GetString()!),
+        JsonValueKind.Number => !value.TryGetDecimal(out var number) || PrivateValue.IsMatch(number.ToString("G29", System.Globalization.CultureInfo.InvariantCulture)),
+        JsonValueKind.Array => value.EnumerateArray().Any(ContainsPrivateData),
+        JsonValueKind.Object => value.EnumerateObject().Any(p => IsSensitiveKey(p.Name) || ContainsPrivateData(p.Value)),
+        _ => false
+    };
+
+    private static bool IsSensitiveKey(string key) => PrivateValue.IsMatch(key) ||
+        key.Contains("apikey", StringComparison.OrdinalIgnoreCase) || key.Contains("user-name", StringComparison.OrdinalIgnoreCase) ||
         key.Contains("password", StringComparison.OrdinalIgnoreCase)
         || key.Contains("passwd", StringComparison.OrdinalIgnoreCase)
         || key.Contains("secret", StringComparison.OrdinalIgnoreCase)
@@ -261,8 +276,8 @@ public class EventBody
             return (false, "UserProperties must contain no more than 25 properties.");
         foreach (var property in UserProperties.RootElement.EnumerateObject())
         {
-            if (!IsSafeIdentifier(property.Name, 40) || IsSensitiveKey(property.Name))
-                return (false, $"User property key '{property.Name}' is not allowed.");
+            if (!IsSafeIdentifier(property.Name, 40) || IsSensitiveKey(property.Name) || ContainsPrivateData(property.Value))
+                return (false, "User property contains restricted data.");
             if (property.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False))
                 return (false, $"User property '{property.Name}' must be a primitive value.");
             if (property.Value.ValueKind == JsonValueKind.String && property.Value.GetString()?.Length > 100)

@@ -26,6 +26,21 @@ deploy the previous image and restore the previous table setting (default
 `ALTER TABLE events MODIFY SETTING non_replicated_deduplication_window = 0`).
 The migration runner reapplies SQL at startup. No event data is removed.
 
+## Property privacy
+
+Ingestion checks event parameters (including stringified JSON and nested
+values), user properties and account IDs. Restricted values include strings
+containing `@`, mainland mobile numbers, international numbers with a `+`
+prefix, 11–13 digit numbers beginning with `20`, bearer credentials, typical
+JWTs and cookie or token assignments. Numeric properties are also checked.
+This conservative policy can reject legitimate measurements matching those
+patterns. Use controlled categories. Arbitrary usernames, unlabelled secrets
+and other identifier formats cannot be detected reliably.
+
+Single-event v0 requests and service batches return 400 on validation failure.
+Public v0 batches omit invalid events. No schema changes or historical data
+rewrite are involved. Reverting the image removes the additional checks.
+
 ## Quotas and service ingestion
 
 Public `POST /api/v0/event` and `/api/v0/events` keep the 20 requests per
