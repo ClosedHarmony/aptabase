@@ -31,7 +31,7 @@ serving() {   # answers the health request, and offers the OIDC sign-in alone
   curl -s -m 5 "$URL/api/_auth/providers" 2>/dev/null | python3 -c 'import json, sys; d = json.load(sys.stdin); sys.exit(0 if d.get("oidc") is True and d.get("email") is False else 1)' 2>/dev/null
 }
 wait_up() { local t0=$SECONDS; while [ $((SECONDS - t0)) -lt "$1" ]; do healthy && serving && return 0; sleep 4; done; return 1; }
-log_errors() { local c; c=$(cid); [ -n "$c" ] && docker logs --since 5m "$c" 2>&1 | grep -E '"LogLevel":"(Error|Fatal|Critical)"|^Error:|Unhandled exception|fail:' | grep -v 'libgssapi_krb5' | head -n 5 | cut -c1-220 | sed 's/^/        /'; return 0; }
+log_errors() { local c; c=$(cid); [ -n "$c" ] || return 0; { docker logs --since 5m "$c" 2>&1 | grep -E '"LogLevel":"(Error|Fatal|Critical)"|^Error:|Unhandled exception|fail:' | grep -v 'libgssapi_krb5' | head -n 5 | cut -c1-220 | sed 's/^/        /' || true; }; return 0; }
 
 echo "==> Aptabase rollout of ${IMAGE}  ($(date -u +%H:%M:%SZ))"
 docker image inspect "$IMAGE" >/dev/null 2>&1 || fail "${IMAGE} is not in the local image store — the deploy workflow streams it before it calls this script"
