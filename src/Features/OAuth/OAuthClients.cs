@@ -6,6 +6,7 @@ public static class OAuthScopes
 {
     public const string StatsRead = "stats:read";
     public const string SessionsRead = "sessions:read";
+    public const string EventsWrite = "events:write";
 
     public static readonly string[] All = [StatsRead, SessionsRead];
 

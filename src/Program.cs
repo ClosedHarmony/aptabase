@@ -178,6 +178,7 @@ public partial class Program
         builder.Services.AddHostedService<RejectionStatsReporter>();
         builder.Services.AddSingleton<IBlobService, DatabaseBlobService>();
         builder.Services.AddSingleton<IEventBuffer, InMemoryEventBuffer>();
+        builder.Services.AddSingleton(new IngestionQuota(TimeProvider.System));
         builder.Services.AddSingleton<IErrorBuffer, InMemoryErrorBuffer>();
         builder.Services.AddSingleton<IPiiSanitizer, PiiSanitizer>();
         builder.Services.AddHostedService<EventBackgroundWritter>();

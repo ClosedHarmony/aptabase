@@ -307,7 +307,7 @@ public class ConsentController : Controller
             return BadRequest(new { error = "name", message = "The name must be between 2 and 80 characters." });
 
         var scopes = body.Scopes.Distinct().ToArray();
-        if (scopes.Length == 0 || scopes.Any(s => !OAuthScopes.All.Contains(s)))
+        if (scopes.Length == 0 || scopes.Any(s => s != OAuthScopes.EventsWrite && !OAuthScopes.All.Contains(s)))
             return BadRequest(new { error = "scopes", message = "Pick at least one permission." });
 
         var tier = await _tiers.ResolveAsync(user.Id, cancellationToken);

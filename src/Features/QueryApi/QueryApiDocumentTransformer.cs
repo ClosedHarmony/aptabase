@@ -22,8 +22,8 @@ public class QueryApiDocumentTransformer : IOpenApiDocumentTransformer
         {
             Title = "Aptabase Query API",
             Version = "v1",
-            Description = "Read access to the analytics of your Aptabase apps. Authenticate with an OAuth 2.1 access token: "
-                + "interactive clients use the authorization code flow with PKCE, unattended clients use client credentials with a service client created in the app settings. "
+            Description = "Analytics queries and service event ingestion for Aptabase apps. Authenticate with an OAuth 2.1 access token. "
+                + "Interactive clients use the authorization code flow with PKCE. Only service clients using client credentials can write events. "
                 + $"Request tokens with resource={_env.Origin}. "
                 + "The app key that ships inside your apps is public and never grants read access. "
                 + $"A connection runs {QueryApiSlots.PerGrant} queries at the same time. Further requests wait up to {QueryApiSlots.MaxWait.TotalSeconds:0} seconds for their turn, "
@@ -47,7 +47,7 @@ public class QueryApiDocumentTransformer : IOpenApiDocumentTransformer
                 ClientCredentials = new OpenApiOAuthFlow
                 {
                     TokenUrl = new Uri($"{_env.Origin}/oauth/token"),
-                    Scopes = Scopes(),
+                    Scopes = ServiceScopes(),
                 },
             },
         };
@@ -61,7 +61,13 @@ public class QueryApiDocumentTransformer : IOpenApiDocumentTransformer
         // The two session operations ask for their own scope, a stats-only token gets a 403 there
         foreach (var (path, item) in document.Paths)
         {
-            if (!path.Contains("/sessions", StringComparison.Ordinal) || item.Operations is null)
+            if (item.Operations is null) continue;
+            if (path == "/api/v1/apps/{appId}/events")
+            {
+                item.Operations[HttpMethod.Post].Security = [Requires(document, OAuth.OAuthScopes.EventsWrite)];
+                continue;
+            }
+            if (!path.Contains("/sessions", StringComparison.Ordinal))
                 continue;
 
             foreach (var operation in item.Operations.Values)
@@ -75,6 +81,13 @@ public class QueryApiDocumentTransformer : IOpenApiDocumentTransformer
     {
         [new OpenApiSecuritySchemeReference("oauth2", document)] = [scope],
     };
+
+    private static Dictionary<string, string> ServiceScopes()
+    {
+        var scopes = Scopes();
+        scopes[OAuth.OAuthScopes.EventsWrite] = "Submit events to the owned app";
+        return scopes;
+    }
 
     private static Dictionary<string, string> Scopes() => new()
     {

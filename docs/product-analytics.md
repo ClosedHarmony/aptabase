@@ -26,6 +26,48 @@ deploy the previous image and restore the previous table setting (default
 `ALTER TABLE events MODIFY SETTING non_replicated_deduplication_window = 0`).
 The migration runner reapplies SQL at startup. No event data is removed.
 
+## Quotas and service ingestion
+
+Public `POST /api/v0/event` and `/api/v0/events` keep the 20 requests per
+second limit per App-Key and resolved address. They accept `manual` and
+`automatic` as client labels and store other sources as `legacy`. The
+`luotopia_` event prefix is reserved. Prior rows with a claimed server label
+are unverified. Do not use a source string alone to authorize business actions.
+
+The authenticated `POST /api/v1/apps/{appId}/events` endpoint uses Aptabase's
+existing OAuth service clients. Set `QUERY_API_ENABLED=true` only after
+reviewing the Query API and MCP exposure. The Luotopia Compose variable is
+`APTABASE_QUERY_API_ENABLED` (default false). An app owner creates a dedicated
+service client using `POST /api/_apps/{appId}/clients` with the JSON body
+`{"name":"Analytics writer","scopes":["events:write"]}`. Obtain a bearer token
+through the existing OAuth client credentials flow. The write permission is
+service-only. The client must still belong to the app owner. Never distribute
+its secret or token to an app, browser or analytics payload.
+
+Send a JSON array of 1–25 v0 events with a stable event ID per occurrence,
+no debug events and a total request size at most 1 MiB. Example body
+
+```json
+[{"eventName":"job_completed","eventId":"job-42-completed","timestamp":"2026-12-21T08:00:00Z","sessionId":"job-42","systemProps":{"sdkVersion":"backend@1"}}]
+```
+
+Use a current UTC timestamp. The server assigns `server` to authenticated
+service events. Only the service grant selected by `LUOTOPIA_INGESTION_CLIENT_ID`
+(`APTABASE_LUOTOPIA_INGESTION_CLIENT_ID` in Compose, empty by default) receives
+`luotopia_backend` and can submit `luotopia_` events. The value is the dedicated
+client ID. Missing authentication yields 401, denied access 403 and invalid
+payloads 400. Event ID deduplication is separate per trust level. This endpoint
+does not verify payment records or change the unverified revenue report.
+
+After validation and duplicate removal, per-process UTC minute budgets are
+6,000 events per app, 1,500 per address across apps and 300 per app/session.
+Each app can introduce 500 distinct event names and parameter or user property
+keys combined per minute. Values do not count. A process holds at most 100,000
+counter keys and 100,000 vocabulary entries per minute. A refused batch returns
+429 with `Retry-After: 60`. Retry with the same IDs. Roll back by revoking
+writer grants, clearing the backend client ID and restoring the prior image.
+No OAuth database migration is needed.
+
 ## Recommended events
 
 The server publishes the supported event vocabulary at

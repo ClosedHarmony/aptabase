@@ -501,7 +501,13 @@ public class QueryApiTests
         // Each operation names the scope it really checks
         string[] ScopesOf(JsonElement security) => security[0].GetProperty("oauth2").EnumerateArray().Select(s => s.GetString()!).ToArray();
         ScopesOf(doc.GetProperty("security")).Should().Equal("stats:read");
-        foreach (var path in paths)
+        const string ingestion = "/api/v1/apps/{appId}/events";
+        var post = doc.GetProperty("paths").GetProperty(ingestion).GetProperty("post");
+        ScopesOf(post.GetProperty("security")).Should().Equal("events:write");
+        var flows = doc.GetProperty("components").GetProperty("securitySchemes").GetProperty("oauth2").GetProperty("flows");
+        flows.GetProperty("clientCredentials").GetProperty("scopes").TryGetProperty("events:write", out _).Should().BeTrue();
+        flows.GetProperty("authorizationCode").GetProperty("scopes").TryGetProperty("events:write", out _).Should().BeFalse();
+        foreach (var path in paths.Except([ingestion]))
         {
             var get = doc.GetProperty("paths").GetProperty(path).GetProperty("get");
             if (path.Contains("/sessions"))

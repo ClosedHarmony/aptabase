@@ -242,7 +242,7 @@ public class OAuthStore : IOAuthStore
                 id,
                 ownerId,
                 name,
-                scopes = OAuthScopes.Format(scopes),
+                scopes = string.Join(' ', OAuthScopes.All.Append(OAuthScopes.EventsWrite).Where(scopes.Contains)),
                 appIds = JsonSerializer.Serialize(new[] { appId }),
                 secretHash,
                 secretPrefix,

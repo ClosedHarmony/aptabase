@@ -83,7 +83,7 @@ public class EventBackgroundWritter(IEventBuffer buffer, IUserHasher hasher, IIn
                             _failures, error.GetType().Name, _pending.Length, buffer.Count);
                         return;
                     }
-                    foreach (var e in _pending) deduplicator.Release(e.AppId, e.EventId);
+                    foreach (var e in _pending) deduplicator.Release(e.ReservationPartition, e.EventId);
                     Dropped.Add(_pending.Length, new KeyValuePair<string, object?>("reason", "exhausted"));
                     logger.LogError("Dropping {Count} unconfirmed events after {Attempts} attempts ({ErrorType})",
                         _pending.Length, _failures, error.GetType().Name);

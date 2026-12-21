@@ -4,6 +4,7 @@ namespace Aptabase.Features.Ingestion;
 
 public readonly struct TrackingEvent
 {
+    public string ReservationPartition => Source is "server" or "luotopia_backend" ? $"{Source}/{AppId}" : AppId;
     public readonly string ClientIpAddress { get; init; }
     public readonly string UserAgent { get; init; }
 

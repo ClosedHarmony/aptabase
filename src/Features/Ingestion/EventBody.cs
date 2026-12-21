@@ -180,11 +180,8 @@ public class EventBody
 
     private (bool, string) ValidateProps()
     {
-        if (Props is not null)
+        if (Props is not null && Props.RootElement.ValueKind != JsonValueKind.Null)
         {
-            if (Props.RootElement.ValueKind == JsonValueKind.Null)
-                return (true, string.Empty); // null is allowed
-
             if (Props.RootElement.ValueKind == JsonValueKind.String)
             {
                 var valueAsString = Props.RootElement.GetString() ?? "";

@@ -1,5 +1,7 @@
 using Aptabase.Features.GeoIP;
 using Aptabase.Features.Ingestion.Buffer;
+using Aptabase.Features.OAuth;
+using Aptabase.Features.QueryApi;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -14,13 +16,16 @@ public class EventsController : Controller
     private readonly IEventBuffer _buffer;
     private readonly GeoIPClient _geoIP;
     private readonly IEventDeduplicator _deduplicator;
+    private readonly IngestionQuota _quota;
 
     public EventsController(IEventBuffer buffer,
+                            IngestionQuota quota,
                             GeoIPClient geoIP,
                             IEventDeduplicator deduplicator,
                             ILogger<EventsController> logger)
     {
         _buffer = buffer ?? throw new ArgumentNullException(nameof(buffer));
+        _quota = quota;
         _geoIP = geoIP ?? throw new ArgumentNullException(nameof(geoIP));
         _deduplicator = deduplicator ?? throw new ArgumentNullException(nameof(deduplicator));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -47,8 +52,7 @@ public class EventsController : Controller
         }
 
         var app = ResolveAppKeyAttribute.GetApp(HttpContext);
-        if (!_deduplicator.TryReserve(app.Id, body.EventId))
-            return Ok(new { });
+        if (Reserved(body.EventName)) return BadRequest("Reserved event name.");
 
         // We never expect the Web SDK to send the OS name, so it's safe to assume that if it's missing the event is coming from a browser
         var isWeb = string.IsNullOrEmpty(body.SystemProps.OSName);
@@ -73,13 +77,7 @@ public class EventsController : Controller
         var clientIp = HttpContext.ResolveClientIpAddress();
         var location = _geoIP.GetClientLocation(HttpContext);
         var trackingEvent = NewTrackingEvent(app.Id, location.CountryCode, location.RegionName, clientIp, userAgent ?? "", body);
-        if (!_buffer.Add(ref trackingEvent))
-        {
-            _deduplicator.Release(app.Id, body.EventId);
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Event buffer is full.");
-        }
-
-        return Ok(new { });
+        return Admit(app.Id, clientIp, [trackingEvent]);
     }
 
     [HttpOptions("/api/v0/event")]
@@ -116,17 +114,51 @@ public class EventsController : Controller
             return Ok(new { });
 
         var app = ResolveAppKeyAttribute.GetApp(HttpContext);
-        validEvents = validEvents.Where(e => _deduplicator.TryReserve(app.Id, e.EventId)).ToArray();
+        if (validEvents.Any(e => Reserved(e.EventName))) return BadRequest("Reserved event name.");
 
         var clientIp = HttpContext.ResolveClientIpAddress();
         var location = _geoIP.GetClientLocation(HttpContext);
         var trackingEvents = validEvents.Select(e => NewTrackingEvent(app.Id, location.CountryCode, location.RegionName, clientIp, userAgent ?? "", e)).ToArray();
 
-        var accepted = _buffer.AddRange(ref trackingEvents);
-        if (accepted != validEvents.Length)
+        return Admit(app.Id, clientIp, trackingEvents);
+    }
+
+    private static bool Reserved(string name) => name.StartsWith("luotopia_", StringComparison.OrdinalIgnoreCase);
+
+    [HttpPost("/api/v1/apps/{appId}/events")]
+    [RequestSizeLimit(1024 * 1024)]
+    public async Task<IActionResult> ServiceEvents(string appId, [FromBody] EventBody[] events,
+        [FromServices] IQueryApiAccess access, [FromServices] IConfiguration config, CancellationToken ct)
+    {
+        var grant = HttpContext.GetApiPrincipal().Grant;
+        if (!grant.IsService || !grant.HasScope(OAuthScopes.EventsWrite) || grant.AppIds is not [var target] || target != appId ||
+            (await access.GetReadableApp(grant.SubjectId, appId, ct))?.HasOwnership != true)
+            return StatusCode(403);
+        var backend = grant.Id == config["LUOTOPIA_INGESTION_CLIENT_ID"];
+        if (events.Length is < 1 or > 25) return BadRequest();
+        if (events.Any(e => e is null || string.IsNullOrWhiteSpace(e.EventId) || !e.IsValid(_logger).Item1 || e.SystemProps.IsDebug))
+            return BadRequest();
+        if (!backend && events.Any(e => Reserved(e.EventName))) return StatusCode(403);
+        var ip = HttpContext.ResolveClientIpAddress();
+        var source = backend ? "luotopia_backend" : "server";
+        var rows = events.Select(e => NewTrackingEvent(appId, "", "", ip, "service", e) with { Source = source }).ToArray();
+        return Admit(appId, ip, rows);
+    }
+
+    private IActionResult Admit(string appId, string ip, TrackingEvent[] rows)
+    {
+        var acceptedRows = rows.Where(e => _deduplicator.TryReserve(e.ReservationPartition, e.EventId)).ToArray();
+        if (!_quota.Admit(appId, ip, acceptedRows))
         {
-            foreach (var rejected in validEvents.Skip(accepted))
-                _deduplicator.Release(app.Id, rejected.EventId);
+            foreach (var row in acceptedRows) _deduplicator.Release(row.ReservationPartition, row.EventId);
+            Response.Headers.RetryAfter = "60";
+            return StatusCode(429);
+        }
+        var accepted = _buffer.AddRange(ref acceptedRows);
+        if (accepted != acceptedRows.Length)
+        {
+            foreach (var rejected in acceptedRows.Skip(accepted))
+                _deduplicator.Release(rejected.ReservationPartition, rejected.EventId);
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "Event buffer is full.");
         }
 
@@ -153,7 +185,7 @@ public class EventsController : Controller
             EventId = string.IsNullOrWhiteSpace(body.EventId) ? Guid.NewGuid().ToString("N") : body.EventId,
             EventVersion = (ushort)body.EventVersion,
             ReceivedAt = DateTime.UtcNow,
-            Source = body.Source ?? "legacy",
+            Source = body.Source is "automatic" or "manual" ? body.Source : "legacy",
             ConsentState = body.ConsentState ?? "unknown",
             InstallationId = body.InstallationId ?? body.SystemProps.InstallationId ?? "",
             AccountId = body.AccountId ?? "",
@@ -174,7 +206,8 @@ public class EventsController : Controller
             RegionName = regionName,
             StringProps = stringProps.ToJsonString(),
             NumericProps = numericProps.ToJsonString(),
-            UserProperties = body.UserProperties?.RootElement.GetRawText() ?? "{}",
+            UserProperties = body.UserProperties?.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                ? body.UserProperties.RootElement.GetRawText() : "{}",
             IsDebug = body.SystemProps.IsDebug,
         };
     }
