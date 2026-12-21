@@ -143,11 +143,11 @@ public partial class Program
             );
 
             c.AddPolicy("EventIngestion", httpContext => RateLimitPartition.GetFixedWindowLimiter(
-                httpContext.ResolveClientIpAddress(),
+                httpContext.Request.Headers["App-Key"].ToString() + ":" + httpContext.ResolveClientIpAddress(),
                 partition => new FixedWindowRateLimiterOptions
                 {
                     AutoReplenishment = true,
-                    PermitLimit = 100,
+                    PermitLimit = 20,
                     Window = TimeSpan.FromSeconds(1)
                 })
             );

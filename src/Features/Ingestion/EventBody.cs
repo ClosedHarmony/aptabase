@@ -225,7 +225,8 @@ public class EventBody
         Source = string.IsNullOrEmpty(Source) ? "legacy" : Source;
         ConsentState = string.IsNullOrEmpty(ConsentState) ? "unknown" : ConsentState;
         if (string.IsNullOrWhiteSpace(EventName)
-            || !IsSafeIdentifier(EventName, 60)
+            || EventName.Length > 60
+            || EventName.Any(char.IsControl)
             || !IsSafeIdentifier(Source, 32)
             || !IsSafeIdentifier(ConsentState, 32))
             return (false, "Event metadata contains an invalid identifier.");

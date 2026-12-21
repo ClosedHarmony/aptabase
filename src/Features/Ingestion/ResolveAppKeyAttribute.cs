@@ -17,10 +17,17 @@ public class ResolveAppKeyAttribute : Attribute, IAsyncResourceFilter
         var httpContext = context.HttpContext;
 
         var appKey = httpContext.Request.Headers["App-Key"].ToString().ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(appKey) || !IsPlausibleAppKey(appKey))
+        if (string.IsNullOrWhiteSpace(appKey))
         {
             RecordRejection(httpContext, "missing_key", appKey);
             context.Result = MissingAppKey();
+            return;
+        }
+
+        if (!IsPlausibleAppKey(appKey))
+        {
+            RecordRejection(httpContext, "unknown_key", appKey);
+            context.Result = AppNotFound(appKey);
             return;
         }
 
