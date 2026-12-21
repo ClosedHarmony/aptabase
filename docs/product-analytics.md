@@ -40,15 +40,17 @@ with the existing build-mode selector.
 | Lifecycle collection | Partial, platform lifecycle coverage remains to be expanded |
 | Recommended event vocabulary | Supported in server catalog |
 | DebugView | Supported through existing live session queries |
-| Audiences | Initial server-side definition and member query supported |
-| Conversions | Initial event configuration and bounded report supported |
-| Funnels | Initial step configuration and bounded report supported |
-| Retention | Initial 1/7/30 day cohort report supported |
-| Attribution | Planned |
-| Revenue and LTV | Planned |
-| Export integration | Existing export path, product analytics export extensions planned |
-| Remote Config and A/B Testing | Planned |
-| Push-touch linkage | Planned |
+| Audiences | Partial. On-demand snapshots, entry and exit, up to 1,000 active members |
+| Conversions | Supported through event definitions and bounded reports |
+| Funnels | Supported through ordered steps, conversion and drop-off rates |
+| Retention | Supported for first activity in window and UTC days 1, 7 and 30 |
+| Attribution | Partial. First observed channel within the requested range |
+| Ecommerce | Partial. Purchase and refund totals without item or transaction verification |
+| Revenue and LTV | Partial. Unverified window estimates. Verified lifetime cohorts still needed |
+| BigQuery or equivalent export | Partial. Raw export and aggregate JSON downloads. No scheduled replication |
+| Remote Config | Needs implementation |
+| A/B Testing | Needs implementation |
+| Push targeting | Needs implementation |
 
 ## Audiences
 
@@ -67,8 +69,7 @@ Creation requires app ownership. Reading members allows an owner, admin,
 superadmin, or existing app share. Conditions use `all`, `any`, and `none`
 groups for AND, OR, and NOT. Each group accepts at most ten leaves and at
 most one user-property leaf. Windows are bounded to 1 through 365 days and
-member responses are capped at 1,000 users. Each member includes its first
-matching event time, last seen time, event count, and session count.
+member responses are capped at 1,000 users. Run refresh after creating a definition.
 
 The migration is `0021_ProductAudiences`. Rolling back removes only audience
 definitions and leaves event data intact. Existing event ingestion and
@@ -98,15 +99,39 @@ The endpoints are:
 - `GET /api/_apps/{appId}/funnels/{funnelId}/report`
 - `GET /api/_apps/{appId}/retention`
 
-Reports accept `from`, `to`, `mode`, and `group_by`. The default window is the
-last 30 days, the maximum window is 365 days, and `mode` is `user` or
-`session`. Supported groups are `all`, `platform`, `app_version`, and
-`country`. Funnel definitions contain 2 through 10 event names. Responses are
-capped at 100 groups or rows. Conversion reports calculate the converted
-identity count over all identities in the same window. Funnel rates are
-calculated against the first step. Retention returns cohort size and the
-number of identities active on day 1, day 7, and day 30.
+- `GET /api/_apps/{appId}/revenue-estimate` also requires `currency`, e.g. `CNY`.
 
-Rolling back migration `0022_ProductAnalysisDefinitions` removes definitions
-only. It does not delete event data or affect ingestion. Existing reports
-return no configured definitions after rollback.
+All four reports require `from` inclusive and `to` exclusive, up to 365 days.
+Use whole UTC seconds, e.g. `?from=2026-01-01T00:00:00Z&to=2026-02-01T00:00:00Z&mode=user&group_by=channel`.
+Add `download=true` for a JSON attachment under the same read permission and
+100-row cap. `mode=user` uses account then installation. `mode=session` uses
+session ID. Empty identities are excluded. In session mode the existing
+`users` and `cohortUsers` fields count sessions. `group_by` accepts `all`
+(default), `platform`, `app_version`, `country`, `channel` and `audience`.
+Channel uses the first event's `props.channel` per identity in the window,
+falling back to `unknown`. Supply a short campaign label without personal data.
+Audience requires `audience_id` from the same app and groups by current snapshot
+(`member` or `other`). Refresh before reporting. This grouping can change when
+the snapshot changes, including for historical dates.
+
+Conversions divide distinct converting identities by all active identities in
+each segment. Funnels match 2–10 event names in order within a segment, with
+strictly increasing seconds. Equal timestamps cannot establish order. `rate`
+and `dropOffRate` use the preceding step as denominator, both zero when empty.
+Only complete groups fit in the 100-row response. Retention assigns each identity
+to its first observed UTC day and segment in the window. Day counts only include
+events before `to`. Allow 30 days of follow-up before interpreting day 30.
+
+Revenue accepts `purchase` and `refund` events with uppercase `props.currency`
+and positive integer `props.value_micros` up to 10^12 (one unit is 10^6 micros).
+Each request selects one currency. Net value subtracts refunds. Window value
+per identity divides net by all active identities, including non-buyers.
+Public submissions are unverified even when they claim a server source.
+The response carries `verified=false`. Keep these estimates out of accounting,
+payment decisions and verified LTV calculations.
+
+The report corrections require no new schema or environment variables. Deploy
+the server and `product_report__v1.liquid` together. Revert both using the
+previous image to roll back. Before removing `0022_ProductAnalysisDefinitions`,
+restore a compatible server, back up definitions and roll down later migrations
+in reverse order. Removing `0022` deletes definitions and leaves events intact.

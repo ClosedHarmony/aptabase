@@ -35,15 +35,17 @@ public sealed class ProductAnalysisController : Controller
     }
 
     [HttpGet("/api/_apps/{appId}/conversions/{conversionId}/report")]
-    public async Task<IActionResult> ConversionReport(string appId, string conversionId, ProductAnalysisRequest request, CancellationToken ct)
+    public async Task<IActionResult> ConversionReport(string appId, string conversionId, [FromQuery] ProductAnalysisRequest request, CancellationToken ct)
     {
         if (!await CanRead(appId)) return Forbid();
         var definition = await _db.Connection.QueryFirstOrDefaultAsync<DefinitionRow>("SELECT id, app_id, name, event_name, created_at FROM product_conversions WHERE id = @conversionId AND app_id = @appId", new { conversionId, appId });
         if (definition is null) return NotFound();
         var (query, error) = ProductAnalysisQuery.Parse(request);
         if (query is null) return BadRequest(error);
-        var rows = await _queries.NamedQueryAsync<AnalysisRow>("conversion_report__v1", new { app_id = appId, event_name = definition.EventName, date_from = query.From, date_to = query.To, mode_column = query.Mode == "session" ? "session_id" : "UserId", group_column = query.GroupColumn }, ct);
-        return Ok(new { definition.Name, definition.EventName, query.From, query.To, query.Mode, query.GroupBy, Data = rows.Take(100).ToArray() });
+        var args = await ReportArgs(appId, query, request.AudienceId, "conversion", [definition.EventName], ct);
+        if (args is null) return NotFound();
+        var rows = await _queries.NamedQueryAsync<AnalysisRow>("product_report__v1", args, ct);
+        return Report(request, new { definition.Name, definition.EventName, query.From, query.To, query.Mode, query.GroupBy, Data = rows.Take(100).ToArray() });
     }
 
     [HttpGet("/api/_apps/{appId}/funnels")]
@@ -65,7 +67,7 @@ public sealed class ProductAnalysisController : Controller
     }
 
     [HttpGet("/api/_apps/{appId}/funnels/{funnelId}/report")]
-    public async Task<IActionResult> FunnelReport(string appId, string funnelId, ProductAnalysisRequest request, CancellationToken ct)
+    public async Task<IActionResult> FunnelReport(string appId, string funnelId, [FromQuery] ProductAnalysisRequest request, CancellationToken ct)
     {
         if (!await CanRead(appId)) return Forbid();
         var definition = await _db.Connection.QueryFirstOrDefaultAsync<FunnelRow>("SELECT id, app_id, name, steps, created_at FROM product_funnels WHERE id = @funnelId AND app_id = @appId", new { funnelId, appId });
@@ -73,35 +75,102 @@ public sealed class ProductAnalysisController : Controller
         var (query, error) = ProductAnalysisQuery.Parse(request);
         if (query is null) return BadRequest(error);
         var steps = JsonSerializer.Deserialize<List<string>>(definition.Steps) ?? [];
-        var rows = new List<AnalysisRow>();
-        foreach (var (eventName, index) in steps.Select((x, i) => (x, i)))
+        var args = await ReportArgs(appId, query, request.AudienceId, "funnel", steps, ct);
+        if (args is null) return NotFound();
+        var rows = (await _queries.NamedQueryAsync<AnalysisRow>("product_report__v1", args, ct)).ToArray();
+        foreach (var group in rows.GroupBy(x => x.Group))
         {
-            var result = await _queries.NamedQueryAsync<AnalysisRow>("funnel_step__v1", new { app_id = appId, event_name = eventName, date_from = query.From, date_to = query.To, mode_column = query.Mode == "session" ? "session_id" : "UserId", group_column = query.GroupColumn, step_index = index + 1 }, ct);
-            rows.AddRange(result);
+            ulong previous = 0;
+            foreach (var row in group.OrderBy(x => x.Step))
+            {
+                row.EventName = steps[row.Step - 1];
+                row.Total = row.Step == 1 ? row.Users : previous;
+                row.Rate = row.Total == 0 ? 0 : (double)row.Users / row.Total;
+                row.DropOffRate = row.Total == 0 ? 0 : 1 - row.Rate;
+                if (query.Mode == "session") row.Sessions = row.Users;
+                previous = row.Users;
+            }
         }
-        var firstByGroup = rows.Where(x => x.Step == 1).ToDictionary(x => x.Group, x => x.Users);
-        foreach (var row in rows)
-            row.Rate = row.Users / (double)Math.Max(firstByGroup.TryGetValue(row.Group, out var first) ? first : 1, 1);
-        return Ok(new { definition.Name, Steps = rows.Take(100).ToArray(), query.From, query.To, query.Mode, query.GroupBy });
+        return Report(request, new { definition.Name, Steps = rows.Take(100).ToArray(), query.From, query.To, query.Mode, query.GroupBy });
     }
 
     [HttpGet("/api/_apps/{appId}/retention")]
-    public async Task<IActionResult> Retention(string appId, ProductAnalysisRequest request, CancellationToken ct)
+    public async Task<IActionResult> Retention(string appId, [FromQuery] ProductAnalysisRequest request, CancellationToken ct)
     {
         if (!await CanRead(appId)) return Forbid();
         var (query, error) = ProductAnalysisQuery.Parse(request);
         if (query is null) return BadRequest(error);
-        var rows = await _queries.NamedQueryAsync<RetentionRow>("retention_report__v1", new { app_id = appId, date_from = query.From, date_to = query.To, group_column = query.GroupColumn }, ct);
-        return Ok(new { query.From, query.To, query.GroupBy, Data = rows.Take(100).ToArray() });
+        var args = await ReportArgs(appId, query, request.AudienceId, "retention", [], ct);
+        if (args is null) return NotFound();
+        var rows = await _queries.NamedQueryAsync<RetentionRow>("product_report__v1", args, ct);
+        return Report(request, new { query.From, query.To, query.Mode, query.GroupBy, Data = rows.Take(100).ToArray() });
+    }
+
+    [HttpGet("/api/_apps/{appId}/revenue-estimate")]
+    public async Task<IActionResult> Revenue(string appId, [FromQuery] ProductAnalysisRequest request, [FromQuery] string currency, CancellationToken ct)
+    {
+        if (!await CanRead(appId)) return Forbid();
+        var (query, error) = ProductAnalysisQuery.Parse(request);
+        if (query is null) return BadRequest(error);
+        if (currency.Length != 3 || !currency.All(char.IsAsciiLetterUpper)) return BadRequest("Use a three-letter uppercase currency code.");
+        var args = await ReportArgs(appId, query, request.AudienceId, "revenue", [], ct, currency);
+        if (args is null) return NotFound();
+        var rows = await _queries.NamedQueryAsync<RevenueEstimate>("product_report__v1", args, ct);
+        return Report(request, new { query.From, query.To, query.Mode, query.GroupBy, Verified = false, Data = rows.Take(100).ToArray() });
+    }
+
+    private IActionResult Report(ProductAnalysisRequest request, object result)
+    {
+        if (!request.Download) return Ok(result);
+        return File(JsonSerializer.SerializeToUtf8Bytes(result, JsonSerializerOptions.Web), "application/json", "product-report.json");
+    }
+
+    private async Task<object?> ReportArgs(string appId, ProductAnalysisQuery query, string? audienceId, string report, List<string> steps, CancellationToken ct, string? currency = null)
+    {
+        string[] members = [];
+        if (query.GroupBy == "audience")
+        {
+            var ids = (await _db.Connection.QueryAsync<string?>(new CommandDefinition(@"
+                SELECT m.user_id FROM product_audiences a LEFT JOIN product_audience_members m
+                ON a.id = m.audience_id AND m.active WHERE a.id = @audienceId AND a.app_id = @appId LIMIT 1001",
+                new { appId, audienceId }, cancellationToken: ct))).ToArray();
+            if (ids.Length is 0 or > 1000) return null;
+            members = ids.OfType<string>().ToArray();
+        }
+        return new { app_id = appId, date_from = query.From, date_to = query.To, mode = query.Mode,
+            group_by = query.GroupBy, members, report, currency, steps = steps.ToArray(), step_count = steps.Count,
+            group_limit = 100 / Math.Max(1, steps.Count) };
     }
 
     private async Task<bool> CanRead(string appId) => await _db.HasReadAccessToApp(appId, this.GetCurrentUserIdentity(), HttpContext.RequestAborted);
     private async Task<bool> CanOwn(string appId) { var user = this.GetCurrentUserIdentity(); return await _db.Connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM apps WHERE id = @appId AND deleted_at IS NULL AND (@admin OR owner_id = @userId))", new { appId, userId = user.Id, admin = user.Role is "admin" or "superadmin" }); }
-    private static bool IsEventName(string value) => value.Length is > 0 and <= 60 && value.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' or ':');
+    private static bool IsEventName(string value) => value is { Length: > 0 and <= 60 } && value.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' or ':');
     private static ProductDefinition ToDefinition(FunnelRow x) => new() { Id = x.Id, AppId = x.AppId, Name = x.Name, Steps = JsonSerializer.Deserialize<List<string>>(x.Steps) ?? [], CreatedAt = x.CreatedAt };
     private sealed class DefinitionRow { public string Id { get; set; } = ""; public string AppId { get; set; } = ""; public string Name { get; set; } = ""; public string EventName { get; set; } = ""; public DateTime CreatedAt { get; set; } }
     private sealed class FunnelRow { public string Id { get; set; } = ""; public string AppId { get; set; } = ""; public string Name { get; set; } = ""; public string Steps { get; set; } = "[]"; public DateTime CreatedAt { get; set; } }
 }
 
-public sealed class AnalysisRow { public int Step { get; set; } public string Group { get; set; } = ""; public ulong Users { get; set; } public ulong Sessions { get; set; } public double Rate { get; set; } }
+public sealed class RevenueEstimate
+{
+    public string Group { get; set; } = "";
+    public string Currency { get; set; } = "";
+    public ulong Identities { get; set; }
+    public ulong Buyers { get; set; }
+    public decimal GrossMicros { get; set; }
+    public decimal RefundMicros { get; set; }
+    public decimal NetMicros => GrossMicros - RefundMicros;
+    public decimal WindowValuePerIdentityMicros => NetMicros / Identities;
+}
+
+public sealed class AnalysisRow
+{
+    public int Step { get; set; }
+    public string EventName { get; set; } = "";
+    public string Group { get; set; } = "";
+    public ulong Users { get; set; }
+    public ulong Sessions { get; set; }
+    public ulong Total { get; set; }
+    public double Rate { get; set; }
+    public double DropOffRate { get; set; }
+}
 public sealed class RetentionRow { public string Group { get; set; } = ""; public DateTime CohortDate { get; set; } public ulong CohortUsers { get; set; } public ulong Day1 { get; set; } public ulong Day7 { get; set; } public ulong Day30 { get; set; } }

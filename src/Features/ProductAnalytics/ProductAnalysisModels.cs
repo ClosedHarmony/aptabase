@@ -26,10 +26,14 @@ public sealed class ProductDefinition
 
 public sealed class ProductAnalysisRequest
 {
+    public bool Download { get; set; }
     public DateTime? From { get; set; }
     public DateTime? To { get; set; }
     public string Mode { get; set; } = "user";
+    [Microsoft.AspNetCore.Mvc.FromQuery(Name = "group_by")]
     public string GroupBy { get; set; } = "all";
+    [Microsoft.AspNetCore.Mvc.FromQuery(Name = "audience_id")]
+    public string? AudienceId { get; set; }
 }
 
 public sealed class ProductAnalysisQuery
@@ -38,22 +42,18 @@ public sealed class ProductAnalysisQuery
     public DateTime To { get; init; }
     public string Mode { get; init; } = "user";
     public string GroupBy { get; init; } = "all";
-    public string GroupColumn => GroupBy switch
-    {
-        "platform" => "platform",
-        "app_version" => "app_version",
-        "country" => "country_code",
-        _ => "'all'",
-    };
 
     public static (ProductAnalysisQuery? Query, string? Error) Parse(ProductAnalysisRequest request)
     {
-        var to = request.To?.ToUniversalTime() ?? DateTime.UtcNow;
-        var from = request.From?.ToUniversalTime() ?? to.AddDays(-30);
+        if (request.From is null || request.To is null) return (null, "from and to are required.");
+        var to = request.To.Value.ToUniversalTime();
+        var from = request.From.Value.ToUniversalTime();
+        if (from.Year < 1970 || to > DateTime.UtcNow.Date.AddDays(1)) return (null, "Unsupported date range.");
         if (from >= to) return (null, "from must be before to.");
         if ((to - from).TotalDays > 365) return (null, "The analysis window cannot exceed 365 days.");
         if (request.Mode is not ("user" or "session")) return (null, "mode must be user or session.");
-        if (request.GroupBy is not ("all" or "platform" or "app_version" or "country")) return (null, "group_by is not supported.");
+        if (request.GroupBy is not ("all" or "platform" or "app_version" or "country" or "channel" or "audience")) return (null, "group_by is not supported.");
+        if ((request.GroupBy == "audience") != !string.IsNullOrWhiteSpace(request.AudienceId)) return (null, "Supply audience_id only for audience grouping.");
         return (new ProductAnalysisQuery { From = from, To = to, Mode = request.Mode, GroupBy = request.GroupBy }, null);
     }
 }

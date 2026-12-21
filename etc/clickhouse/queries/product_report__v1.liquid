@@ -1,0 +1,64 @@
+WITH ['{{steps}}'] AS names,
+base AS (
+    SELECT timestamp, session_id, event_name,
+           if(account_id != '', account_id, installation_id) AS person,
+           if('{{mode}}' = 'session', session_id, person) AS identity_key,
+           {% if report == 'revenue' %}
+           JSONExtractString(string_props, 'currency') AS currency_code,
+           JSONExtractInt(numeric_props, 'value_micros') AS amount,
+           {% endif %}
+           {% if group_by == 'channel' %}
+           ifNull(nullIf(argMin(JSONExtractString(string_props, 'channel'), tuple(timestamp, event_id, JSONExtractString(string_props, 'channel')))
+               OVER (PARTITION BY identity_key), ''), 'unknown')
+           {% elsif group_by == 'audience' %}if(person != '' AND person IN ('{{members}}'), 'member', 'other')
+           {% elsif group_by == 'platform' %}platform
+           {% elsif group_by == 'country' %}country_code
+           {% elsif group_by == 'app_version' %}app_version
+           {% else %}'all'{% endif %} AS segment
+    FROM events PREWHERE app_id = '{{app_id}}'
+    WHERE timestamp >= '{{date_from}}' AND timestamp < '{{date_to}}' AND identity_key != ''
+)
+{% if report == 'revenue' %}
+SELECT segment AS `Group`, '{{currency}}' AS Currency, count() AS Identities,
+       countIf(gross > 0) AS Buyers, sum(gross) AS GrossMicros, sum(refunds) AS RefundMicros
+FROM (
+    SELECT segment, identity_key,
+           sumIf(toDecimal128(amount, 0), valid AND event_name = 'purchase') AS gross,
+           sumIf(toDecimal128(amount, 0), valid AND event_name = 'refund') AS refunds
+    FROM (SELECT *, currency_code = '{{currency}}' AND amount BETWEEN 1 AND 1000000000000 AS valid FROM base)
+    GROUP BY segment, identity_key
+) GROUP BY segment ORDER BY Identities DESC, segment LIMIT 100
+{% elsif report == 'conversion' %}
+SELECT segment AS `Group`, uniqExact(identity_key) AS Total,
+       uniqExactIf(identity_key, event_name = names[1]) AS Users,
+       uniqExactIf(session_id, event_name = names[1] AND session_id != '') AS Sessions,
+       Users / Total AS Rate
+FROM base GROUP BY segment ORDER BY Total DESC, segment LIMIT 100
+{% elsif report == 'funnel' %}
+SELECT segment AS `Group`, toInt32(idx) AS Step, counts[idx] AS Users
+FROM (
+    SELECT segment, arrayMap(n -> arraySum(arraySlice(histogram, n)), range(1, {{step_count}} + 1)) AS counts
+    FROM (
+        SELECT segment, sumForEach(arrayMap(n -> toUInt64(n = depth), range(1, {{step_count}} + 1))) AS histogram
+        FROM (
+            SELECT segment, identity_key,
+                   windowFunnel(31536000, 'strict_increase')(timestamp,
+                     event_name = names[1], event_name = names[2], event_name = names[3], event_name = names[4],
+                     event_name = names[5], event_name = names[6], event_name = names[7], event_name = names[8],
+                     event_name = names[9], event_name = names[10]) AS depth
+            FROM base WHERE has(names, event_name) GROUP BY segment, identity_key HAVING depth > 0
+        ) GROUP BY segment ORDER BY count() DESC, segment LIMIT {{group_limit}}
+    )
+) ARRAY JOIN arrayEnumerate(counts) AS idx
+ORDER BY counts[1] DESC, segment, idx LIMIT 100
+{% else %}
+SELECT first_segment AS `Group`, cohort AS CohortDate, count() AS CohortUsers,
+       countIf(has(days, cohort + 1)) AS Day1, countIf(has(days, cohort + 7)) AS Day7,
+       countIf(has(days, cohort + 30)) AS Day30
+FROM (
+    SELECT identity_key, min(toDate(timestamp, 'UTC')) AS cohort,
+           argMin(segment, tuple(timestamp, segment)) AS first_segment,
+           groupUniqArray(toDate(timestamp, 'UTC')) AS days
+    FROM base GROUP BY identity_key
+) GROUP BY first_segment, cohort ORDER BY cohort, first_segment LIMIT 100
+{% endif %}

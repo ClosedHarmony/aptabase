@@ -26,7 +26,7 @@ public class ProductAnalysisQueryTests
         Assert.NotNull(invalid.Error);
         Assert.NotNull(valid.Query);
         Assert.Null(valid.Error);
-        Assert.Equal("platform", valid.Query!.GroupColumn);
+        Assert.Equal("platform", valid.Query!.GroupBy);
     }
 
     [Fact]
