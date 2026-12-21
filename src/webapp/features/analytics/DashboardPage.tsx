@@ -37,6 +37,7 @@ Component.displayName = "DashboardPage";
 
 export function Component() {
   const app = useCurrentApp();
+  const { buildMode } = useApps();
 
   // Guards live here, above any hook of the dashboard itself: returning early
   // between hooks changes the hook count when switching between apps.
@@ -51,7 +52,7 @@ export function Component() {
 
   if (!app.hasEvents) return <OnboardingDashboard app={app} />;
 
-  return <AppDashboard app={app} />;
+  return <AppDashboard key={`${app.id}:${buildMode}`} app={app} />;
 }
 
 function AppDashboard({ app }: { app: Application }) {
@@ -60,7 +61,8 @@ function AppDashboard({ app }: { app: Application }) {
   const sensors = useSensors(useSensor(MouseSensor), useSensor(TouchSensor));
 
   const getWidgetsForApp = useAtomValue(getDashboardWidgetsForAppAtom);
-  const widgetsConfig = getWidgetsForApp(app.id);
+  const scope = { appId: app.id, appName: app.name, buildMode };
+  const widgetsConfig = getWidgetsForApp(scope);
   const setWidgetsConfig = useSetAtom(dashboardWidgetsAtom);
   const widgetsOrder = useMemo(
     () => widgetsConfig.toSorted((wa, wb) => wa.orderIndex - wb.orderIndex).map((w) => w.id),
@@ -73,7 +75,7 @@ function AppDashboard({ app }: { app: Application }) {
     setWidgetsConfig({
       type: "toggle-minimized",
       widgetId,
-      appId: app.id,
+      ...scope,
     });
   };
 
@@ -89,7 +91,7 @@ function AppDashboard({ app }: { app: Application }) {
         widgetId: active.id.toString(),
         active: { widgetId: active.id.toString(), newIndex: newActiveIndex },
         over: { widgetId: over.id.toString(), newIndex: newOverIndex },
-        appId: app.id,
+        ...scope,
       });
     }
   };
@@ -98,7 +100,7 @@ function AppDashboard({ app }: { app: Application }) {
     setWidgetsConfig({
       type: "toggle-is-defined",
       widgetId,
-      appId: app.id,
+      ...scope,
     });
   };
 
@@ -215,11 +217,9 @@ function AppDashboard({ app }: { app: Application }) {
         <div className="flex flex-wrap justify-between items-center gap-2">
           <PageHeading title="Dashboard" aside={aside()} onClick={resetFilters} />
           <div className="flex flex-wrap items-center gap-2">
-            {buildMode === "release" && (
-              <Link className="text-sm font-medium hover:underline" to={`/${app.id}/reports`}>
-                Product reports
-              </Link>
-            )}
+            <Link className="text-sm font-medium hover:underline" to={`/${app.id}/reports`}>
+              Product reports
+            </Link>
             <BuildModeSelector />
             <DateFilterContainer />
           </div>

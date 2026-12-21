@@ -1,5 +1,6 @@
 import { produce } from "immer";
 import { atom, WritableAtom } from "jotai";
+import type { BuildMode } from "@features/apps";
 
 export type EventsChartWidgetConfig = {
   selectedEventNames: string[];
@@ -98,15 +99,38 @@ const EMPTY_CUSTOM_EVENTS_CHART_WIDGET: SingleWidgetConfig<EventsChartWidgetConf
 
 localStorage.removeItem("dashboard_widgets");
 
+type DashboardScope = { appId: string; appName: string; buildMode: BuildMode };
+
+function initialLayout({ appName, buildMode }: DashboardScope): SingleWidgetConfig[] {
+  if (appName.trim().toLowerCase() !== "luotopia") return DEFAULT_WIDGETS_CONFIG;
+  const charts = buildMode === "debug"
+    ? [
+        ["App lifecycle", "app_open", "session_start", "app_background", "app_foreground"],
+        ["Navigation and identity", "screen_view", "login", "logout", "consent_changed"],
+      ]
+    : [
+        ["Course activity", "schedule_view", "course_view", "review_submit"],
+        ["Friend links", "friend_link_create", "friend_link_share"],
+      ];
+  const presets = charts.map(([title, ...selectedEventNames], index) => ({
+    ...EMPTY_CUSTOM_EVENTS_CHART_WIDGET,
+    id: `luotopia-${buildMode}-${index}`,
+    title,
+    isDefined: true,
+    properties: { selectedEventNames },
+  }));
+  const [custom, main, ...rest] = DEFAULT_WIDGETS_CONFIG;
+  return [main, ...presets, ...rest, custom].map((widget, orderIndex) => ({ ...widget, orderIndex }));
+}
+
+// Existing browser layouts remain the release layout. Debug gets a separate copy of its defaults.
+const layoutKey = ({ appId, buildMode }: DashboardScope) => buildMode === "debug" ? `${appId}:debug` : appId;
 const initialWidgetsValue = JSON.parse(localStorage.getItem("dashboard_widgets_map") ?? "null");
 const getDashboardWidgetAtom: WritableAtom<WidgetsConfig, WidgetsConfig[], void> = atom(initialWidgetsValue);
 
 export const getDashboardWidgetsForAppAtom = atom((get) => {
   const widgets = get(getDashboardWidgetAtom);
-  const getWidgetsForApp = (appId: string) => {
-    const widgetWithAppId = widgets?.[appId];
-    return widgetWithAppId ?? DEFAULT_WIDGETS_CONFIG;
-  };
+  const getWidgetsForApp = (scope: DashboardScope) => widgets?.[layoutKey(scope)] ?? initialLayout(scope);
   return getWidgetsForApp;
 });
 
@@ -135,12 +159,12 @@ export type UpdateDashboardWidgetsAction<T = any> =
       type: "toggle-is-defined";
     };
 
-export const dashboardWidgetsAtom = atom<null, [UpdateDashboardWidgetsAction], void>(
+export const dashboardWidgetsAtom = atom<null, [UpdateDashboardWidgetsAction & DashboardScope], void>(
   (get) => null,
   (get, set, action) => {
     const widgetsConfig = get(getDashboardWidgetAtom);
     const mapResult = widgetsConfig ?? {};
-    const widgetsConfigArray: SingleWidgetConfig[] = mapResult[action.appId] ?? DEFAULT_WIDGETS_CONFIG;
+    const widgetsConfigArray = get(getDashboardWidgetsForAppAtom)(action);
 
     const result = produce(widgetsConfigArray, (draft) => {
       let widgetIndex = draft.findIndex((w) => w.id === action.widgetId);
@@ -198,7 +222,7 @@ export const dashboardWidgetsAtom = atom<null, [UpdateDashboardWidgetsAction], v
     });
 
     const allConfigs = produce(mapResult, (draftResult: any) => {
-      draftResult[action.appId] = result;
+      draftResult[layoutKey(action)] = result;
     });
     set(getDashboardWidgetAtom, allConfigs);
 

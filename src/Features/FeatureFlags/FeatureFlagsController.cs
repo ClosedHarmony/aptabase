@@ -164,7 +164,7 @@ public class FeatureFlagsController : Controller
 
     private async Task<bool> AudienceInApp(string appId, string? audienceId)
         => audienceId == null || await _db.Connection.ExecuteScalarAsync<bool>(
-            "SELECT EXISTS (SELECT 1 FROM product_audiences WHERE id = @audienceId AND app_id = @appId)",
+            "SELECT EXISTS (SELECT 1 FROM product_audiences WHERE id = @audienceId AND app_id = @appId AND NOT is_debug)",
             new { audienceId, appId });
 
     private BadRequestObjectResult UnknownAudience()

@@ -36,8 +36,9 @@ Hosted Tinybird pipes have separate deployment and validation requirements.
 
 ## Dashboard reports
 
-Open **Product reports** from the release Dashboard (`/:id/reports`). The page
-uses the existing signed-in session and release data. Report filters are
+Open **Product reports** from either Dashboard (`/:id/reports`). The page
+uses the existing signed-in session and selected build mode. Switching modes
+resets the report filters and selects a separate cache. Report filters are
 independent of the Dashboard filters. Dates cover whole UTC calendar days,
 including the selected end date. The API receives the next midnight as its
 exclusive end. The default covers 60 days including today, with a maximum of
@@ -55,9 +56,40 @@ calculate membership. Refresh updates the shared snapshot used by all readers,
 including reports about past dates. If more than 1,000 identities match,
 the previous snapshot remains in place. Shared readers can view reports.
 
-Deploy with the existing Postgres migrations through 0023 and the product
-report ClickHouse query. This page adds no migrations, environment variables
-or API routes. Rolling back the web image preserves definitions and snapshots.
+Release retains `/api/_apps/{appId}`. For Debug, use `/api/_apps/{appId}/debug`
+before `/conversions`, `/funnels`, `/retention`, `/revenue-estimate` and
+`/audiences`, including all subroutes. For example, use
+`GET /api/_apps/{appId}/debug/retention?from=2026-01-01&to=2026-02-01`.
+Use the original app ID for both. Permissions are shared. Definitions,
+membership and event data are separate. A definition ID from another mode
+returns 404 on report or snapshot lookup. Debug downloads use
+`product-report-debug.json`.
+
+Postgres migration 0025 assigns existing definitions to Release. For active
+apps named `Luotopia` (case insensitive, trimmed), it adds the following
+defaults. New apps with that name receive them on creation. Renaming an app
+does not change saved reports. Matching goals, serialized steps and audience
+names are preserved. Audiences use the first event of each pair over 30 days
+and need an owner refresh before use. Each second event is a conversion.
+
+| Mode | Ordered funnel events | Default dashboard charts |
+| --- | --- | --- |
+| Release | `course_view` → `review_submit`, `friend_link_create` → `friend_link_share` | Course activity including `schedule_view`, Friend links |
+| Debug | `app_open` → `screen_view`, `app_background` → `app_foreground` | App lifecycle, Navigation and identity |
+
+Funnel steps must occur in different seconds. Missing events produce no
+observations. Custom layouts remain browser-local. Existing layouts take
+precedence in Release. Debug uses its own layout per app. No new environment
+variables or ClickHouse migrations are required.
+
+Stop old replicas before upgrading. The automatic image-only fallback in
+`deploy/rollout.sh` cannot safely cross migration 0025. Keep report access
+closed during the upgrade until the database and image agree on the mode.
+Older code cannot distinguish Debug
+definitions. To roll back, stop writes, back up Postgres and restore the
+pre-upgrade backup or run migration 0025 Down before starting older code.
+Down removes Debug snapshots and definitions, retaining all Release rows
+including new presets. Restoring a backup also discards later Postgres writes.
 
 ## Remote config by audience
 
@@ -66,7 +98,7 @@ Feature flags are the remote config values. Owners create them with
 `audienceId`), list them with `GET /api/_flags/{appId}`,
 change them with `PUT /api/_flags/{flagId}` and remove them with
 `DELETE /api/_flags/{flagId}`. `audienceId` must name an audience of the same
-app. `environment` is required and stored; delivery does not filter by it.
+app in Release. Debug audiences are rejected. `environment` is required and stored; delivery does not filter by it.
 There is no dashboard page for flags yet; use the API.
 
 Clients call `POST /api/v0/feature-flags` with the `App-Key` header and a JSON

@@ -88,6 +88,7 @@ public class FeatureFlagStateController : Controller
                   AND (@key::text IS NULL OR f.key = @key)
                   AND (f.audience_id IS NULL OR (@userId <> '' AND EXISTS (
                         SELECT 1 FROM product_audience_members m
+                        JOIN product_audiences a ON a.id = m.audience_id AND a.app_id = f.app_id AND NOT a.is_debug
                         WHERE m.audience_id = f.audience_id AND m.user_id = @userId AND m.active)))
                 ORDER BY f.key, (f.audience_id IS NOT NULL) DESC, f.modified_at DESC, f.id DESC
             ) flags ORDER BY key LIMIT 50",

@@ -4,7 +4,10 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { Component } from "./ProductReportsPage";
 
-vi.mock("@features/apps", () => ({ useCurrentApp: () => ({ id: "a1", name: "App", hasOwnership: true }) }));
+vi.mock("@features/apps", () => ({
+  useApps: () => ({ buildMode: "release" }),
+  useCurrentApp: () => ({ id: "a1", name: "App", hasOwnership: true }),
+}));
 
 afterEach(() => {
   cleanup();

@@ -1,6 +1,7 @@
 import { Button } from "@components/Button";
 import { Page, PageHeading } from "@components/Page";
-import { useCurrentApp } from "@features/apps";
+import { useApps, useCurrentApp } from "@features/apps";
+import { BuildModeSelector } from "./mode/BuildModeSelector";
 import { api } from "@fns/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -42,14 +43,20 @@ async function request<T>(path: string, body?: object): Promise<T> {
 
 export function Component() {
   const app = useCurrentApp();
+  const { buildMode } = useApps();
   if (!app || app.lockReason) return <Navigate to={app ? `/${app.id}` : "/"} replace />;
+  const debug = buildMode === "debug";
+  const base = `/_apps/${app.id}${debug ? "/debug" : ""}`;
   return (
     <Page title={`Product reports · ${app.name}`}>
       <Link className="text-sm hover:underline" to={`/${app.id}`}>
         ← Dashboard
       </Link>
-      <PageHeading title="Product reports" subtitle={`${app.name} · Release events · UTC`} />
-      <Reports key={app.id} base={`/_apps/${app.id}`} owner={app.hasOwnership} />
+      <div className="flex items-center justify-between">
+        <PageHeading title="Product reports" subtitle={`${app.name} · ${debug ? "Debug" : "Release"} events · UTC`} />
+        <BuildModeSelector />
+      </div>
+      <Reports key={base} base={base} owner={app.hasOwnership} />
     </Page>
   );
 }

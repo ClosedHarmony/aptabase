@@ -116,7 +116,10 @@ public class AppsController : Controller
             AppKey = $"A-{_env.Region}-{NanoId.Numbers(10)}"
         };
 
-        await _db.Connection.ExecuteScalarAsync<string>(@"
+        await using var connection = _db.Connection;
+        await connection.OpenAsync(HttpContext.RequestAborted);
+        await using var transaction = await connection.BeginTransactionAsync(HttpContext.RequestAborted);
+        await connection.ExecuteAsync(@"
             INSERT INTO apps (id, owner_id, name, app_key, has_events)
             VALUES (@appId, @ownerId, @name, @appKey, false)",
         new
@@ -125,7 +128,10 @@ public class AppsController : Controller
             ownerId = user.Id,
             name = app.Name,
             appKey = app.AppKey
-        });
+        }, transaction);
+        if (app.Name.Trim().Equals("Luotopia", StringComparison.OrdinalIgnoreCase))
+            await connection.ExecuteAsync(LuotopiaReports.Insert, LuotopiaReports.Parameters(app.Id), transaction);
+        await transaction.CommitAsync(HttpContext.RequestAborted);
 
         return Ok(app);
     }

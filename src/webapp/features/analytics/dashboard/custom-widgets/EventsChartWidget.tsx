@@ -83,6 +83,8 @@ export function EventsChartWidget(props: Props) {
         isConfigured: true,
       },
       appId: props.appId,
+      appName: props.appName,
+      buildMode,
     });
   };
 
@@ -91,6 +93,8 @@ export function EventsChartWidget(props: Props) {
       widgetId: eventsChartWidgetConfig.id,
       type: "toggle-is-defined",
       appId: props.appId,
+      appName: props.appName,
+      buildMode,
     });
   };
 
@@ -122,7 +126,7 @@ export function EventsChartWidget(props: Props) {
         )
       ),
     staleTime: 10000,
-    enabled: !!startDateIso && !!endDateIso && !!granularity && eventsChartSeriesConfig.length > 0,
+    enabled: eventsChartWidgetConfig.isDefined && !!startDateIso && !!endDateIso && !!granularity && eventsChartSeriesConfig.length > 0,
   });
 
   useEffect(() => {
@@ -176,6 +180,7 @@ export function EventsChartWidget(props: Props) {
 
   return (
     <>
+      <h3 className="mb-3 font-medium">{eventsChartWidgetConfig.title}</h3>
       <div className="flex flex-wrap gap-2 items-center pb-5">
         {Array.from({ length: dropdownsApplied }).map((_, index) => (
           <EventNameFilterDropdown

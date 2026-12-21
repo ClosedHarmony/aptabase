@@ -9,36 +9,36 @@ namespace Aptabase.Features.ProductAnalytics;
 
 [ApiController, IsAuthenticated]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class ProductAnalysisController : Controller
+public sealed class ProductAnalysisController : PartitionedController
 {
     private readonly IDbContext _db;
     private readonly IQueryClient _queries;
 
     public ProductAnalysisController(IDbContext db, IQueryClient queries) { _db = db; _queries = queries; }
 
-    [HttpGet("/api/_apps/{appId}/conversions")]
+    [HttpGet("conversions")]
     public async Task<IActionResult> ListConversions(string appId)
     {
         if (!await CanRead(appId)) return Forbid();
-        var rows = await _db.Connection.QueryAsync<DefinitionRow>("SELECT id, app_id, name, event_name, created_at FROM product_conversions WHERE app_id = @appId ORDER BY name", new { appId });
+        var rows = await _db.Connection.QueryAsync<DefinitionRow>("SELECT id, app_id, name, event_name, created_at FROM product_conversions WHERE app_id = @appId AND is_debug = @DebugMode ORDER BY name", new { appId, DebugMode });
         return Ok(rows);
     }
 
-    [HttpPost("/api/_apps/{appId}/conversions")]
+    [HttpPost("conversions")]
     public async Task<IActionResult> CreateConversion(string appId, CreateConversionRequest request)
     {
         if (!await CanOwn(appId)) return Forbid();
         if (!IsEventName(request.EventName)) return BadRequest("event_name must be a safe event name.");
         var id = NanoId.New();
-        await _db.Connection.ExecuteAsync("INSERT INTO product_conversions (id, app_id, name, event_name) VALUES (@id, @appId, @name, @eventName)", new { id, appId, name = request.Name.Trim(), eventName = request.EventName });
-        return Created($"/api/_apps/{appId}/conversions/{id}", new { Id = id });
+        await _db.Connection.ExecuteAsync("INSERT INTO product_conversions (id, app_id, name, event_name, is_debug) VALUES (@id, @appId, @name, @eventName, @DebugMode)", new { id, appId, DebugMode, name = request.Name.Trim(), eventName = request.EventName });
+        return Created($"{Request.Path}/{id}", new { Id = id });
     }
 
-    [HttpGet("/api/_apps/{appId}/conversions/{conversionId}/report")]
+    [HttpGet("conversions/{conversionId}/report")]
     public async Task<IActionResult> ConversionReport(string appId, string conversionId, [FromQuery] ProductAnalysisRequest request, CancellationToken ct)
     {
         if (!await CanRead(appId)) return Forbid();
-        var definition = await _db.Connection.QueryFirstOrDefaultAsync<DefinitionRow>("SELECT id, app_id, name, event_name, created_at FROM product_conversions WHERE id = @conversionId AND app_id = @appId", new { conversionId, appId });
+        var definition = await _db.Connection.QueryFirstOrDefaultAsync<DefinitionRow>("SELECT id, app_id, name, event_name, created_at FROM product_conversions WHERE id = @conversionId AND app_id = @appId AND is_debug = @DebugMode", new { conversionId, appId, DebugMode });
         if (definition is null) return NotFound();
         var (query, error) = ProductAnalysisQuery.Parse(request);
         if (query is null) return BadRequest(error);
@@ -48,29 +48,29 @@ public sealed class ProductAnalysisController : Controller
         return Report(request, new { definition.Name, definition.EventName, query.From, query.To, query.Mode, query.GroupBy, Data = rows.Take(100).ToArray() });
     }
 
-    [HttpGet("/api/_apps/{appId}/funnels")]
+    [HttpGet("funnels")]
     public async Task<IActionResult> ListFunnels(string appId)
     {
         if (!await CanRead(appId)) return Forbid();
-        var rows = await _db.Connection.QueryAsync<FunnelRow>("SELECT id, app_id, name, steps, created_at FROM product_funnels WHERE app_id = @appId ORDER BY name", new { appId });
+        var rows = await _db.Connection.QueryAsync<FunnelRow>("SELECT id, app_id, name, steps, created_at FROM product_funnels WHERE app_id = @appId AND is_debug = @DebugMode ORDER BY name", new { appId, DebugMode });
         return Ok(rows.Select(ToDefinition));
     }
 
-    [HttpPost("/api/_apps/{appId}/funnels")]
+    [HttpPost("funnels")]
     public async Task<IActionResult> CreateFunnel(string appId, CreateFunnelRequest request)
     {
         if (!await CanOwn(appId)) return Forbid();
         if (request.Steps.Any(x => !IsEventName(x))) return BadRequest("steps must contain safe event names.");
         var id = NanoId.New();
-        await _db.Connection.ExecuteAsync("INSERT INTO product_funnels (id, app_id, name, steps) VALUES (@id, @appId, @name, @steps)", new { id, appId, name = request.Name.Trim(), steps = JsonSerializer.Serialize(request.Steps) });
-        return Created($"/api/_apps/{appId}/funnels/{id}", new { Id = id });
+        await _db.Connection.ExecuteAsync("INSERT INTO product_funnels (id, app_id, name, steps, is_debug) VALUES (@id, @appId, @name, @steps, @DebugMode)", new { id, appId, DebugMode, name = request.Name.Trim(), steps = JsonSerializer.Serialize(request.Steps) });
+        return Created($"{Request.Path}/{id}", new { Id = id });
     }
 
-    [HttpGet("/api/_apps/{appId}/funnels/{funnelId}/report")]
+    [HttpGet("funnels/{funnelId}/report")]
     public async Task<IActionResult> FunnelReport(string appId, string funnelId, [FromQuery] ProductAnalysisRequest request, CancellationToken ct)
     {
         if (!await CanRead(appId)) return Forbid();
-        var definition = await _db.Connection.QueryFirstOrDefaultAsync<FunnelRow>("SELECT id, app_id, name, steps, created_at FROM product_funnels WHERE id = @funnelId AND app_id = @appId", new { funnelId, appId });
+        var definition = await _db.Connection.QueryFirstOrDefaultAsync<FunnelRow>("SELECT id, app_id, name, steps, created_at FROM product_funnels WHERE id = @funnelId AND app_id = @appId AND is_debug = @DebugMode", new { funnelId, appId, DebugMode });
         if (definition is null) return NotFound();
         var (query, error) = ProductAnalysisQuery.Parse(request);
         if (query is null) return BadRequest(error);
@@ -94,7 +94,7 @@ public sealed class ProductAnalysisController : Controller
         return Report(request, new { definition.Name, Steps = rows.Take(100).ToArray(), query.From, query.To, query.Mode, query.GroupBy });
     }
 
-    [HttpGet("/api/_apps/{appId}/retention")]
+    [HttpGet("retention")]
     public async Task<IActionResult> Retention(string appId, [FromQuery] ProductAnalysisRequest request, CancellationToken ct)
     {
         if (!await CanRead(appId)) return Forbid();
@@ -106,7 +106,7 @@ public sealed class ProductAnalysisController : Controller
         return Report(request, new { query.From, query.To, query.Mode, query.GroupBy, Data = rows.Take(100).ToArray() });
     }
 
-    [HttpGet("/api/_apps/{appId}/revenue-estimate")]
+    [HttpGet("revenue-estimate")]
     public async Task<IActionResult> Revenue(string appId, [FromQuery] ProductAnalysisRequest request, [FromQuery] string currency, CancellationToken ct)
     {
         if (!await CanRead(appId)) return Forbid();
@@ -122,7 +122,7 @@ public sealed class ProductAnalysisController : Controller
     private IActionResult Report(ProductAnalysisRequest request, object result)
     {
         if (!request.Download) return Ok(result);
-        return File(JsonSerializer.SerializeToUtf8Bytes(result, JsonSerializerOptions.Web), "application/json", "product-report.json");
+        return File(JsonSerializer.SerializeToUtf8Bytes(result, JsonSerializerOptions.Web), "application/json", DebugMode ? "product-report-debug.json" : "product-report.json");
     }
 
     private async Task<object?> ReportArgs(string appId, ProductAnalysisQuery query, string? audienceId, string report, List<string> steps, CancellationToken ct, string? currency = null)
@@ -132,12 +132,12 @@ public sealed class ProductAnalysisController : Controller
         {
             var ids = (await _db.Connection.QueryAsync<string?>(new CommandDefinition(@"
                 SELECT m.user_id FROM product_audiences a LEFT JOIN product_audience_members m
-                ON a.id = m.audience_id AND m.active WHERE a.id = @audienceId AND a.app_id = @appId LIMIT 1001",
-                new { appId, audienceId }, cancellationToken: ct))).ToArray();
+                ON a.id = m.audience_id AND m.active WHERE a.id = @audienceId AND a.app_id = @appId AND a.is_debug = @DebugMode LIMIT 1001",
+                new { appId, audienceId, DebugMode }, cancellationToken: ct))).ToArray();
             if (ids.Length is 0 or > 1000) return null;
             members = ids.OfType<string>().ToArray();
         }
-        return new { app_id = appId, date_from = query.From, date_to = query.To, mode = query.Mode,
+        return new { app_id = EventAppId(appId), date_from = query.From, date_to = query.To, mode = query.Mode,
             group_by = query.GroupBy, members, report, currency, steps = steps.ToArray(), step_count = steps.Count,
             group_limit = 100 / Math.Max(1, steps.Count) };
     }

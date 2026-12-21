@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using ClickHouse.Client.ADO;
 using Dapper;
+using FluentMigrator.Runner;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Aptabase.IntegrationTests;
@@ -9,6 +11,72 @@ namespace Aptabase.IntegrationTests;
 [Collection("Integration Tests")]
 public class ProductAnalyticsTests(IntegrationTestsFixture fixture)
 {
+    [Fact]
+    public async Task LuotopiaSeparatesReportsAndAudienceSnapshotsByBuildMode()
+    {
+        var owner = fixture.UserA;
+        var app = await owner.CreateApp("Luotopia");
+        var prod = $"/api/_apps/{app.Id}";
+        var dev = prod + "/debug";
+        var range = $"?from={DateTime.UtcNow.AddDays(-2):yyyy-MM-dd}&to={DateTime.UtcNow.AddDays(1):yyyy-MM-dd}";
+        await fixture.GetService<ClickHouseConnection>().ExecuteAsync($"""
+            INSERT INTO events (app_id,timestamp,ttl,installation_id,event_name)
+            SELECT concat('{app.Id}',item.1),toStartOfDay(now())-120+item.2,now()+INTERVAL 1 DAY,item.3,item.4
+            FROM (SELECT arrayJoin([('',0,'a','course_view'),('',1,'a','review_submit'),
+                ('',2,'a','app_open'),('_DEBUG',0,'b','app_open'),('_DEBUG',1,'b','screen_view'),
+                ('_DEBUG',0,'c','app_open'),('_DEBUG',2,'c','review_submit')]) AS item)
+            """);
+        Assert.Equal(HttpStatusCode.Forbidden, (await fixture.UserB.Get(dev + "/retention" + range)).StatusCode);
+        var snapshots = new List<string>();
+        foreach (var (path, other, size, goal, start, segment) in new[] {
+            (prod, dev, 1, "review_submit", "course_view", "Course viewers"),
+            (dev, prod, 2, "screen_view", "app_open", "App launches") })
+        {
+            var retention = await owner.GetJson<JsonElement>(path + "/retention" + range);
+            Assert.Equal(size, retention.GetProperty("data")[0].GetProperty("cohortUsers").GetInt32());
+            async Task<string> Find(string kind, Func<JsonElement, bool> matches)
+            {
+                var defs = await owner.GetJson<JsonElement[]>($"{path}/{kind}");
+                Assert.Equal(2, defs.Length);
+                return Assert.Single(defs, matches.Invoke).GetProperty("id").GetString()!;
+            }
+            var conversion = await Find("conversions", x => x.GetProperty("eventName").GetString() == goal);
+            var funnel = await Find("funnels", x => x.GetProperty("steps")[0].GetString() == start);
+            var audience = await Find("audiences", x => x.GetProperty("name").GetString() == segment);
+            var conversionUrl = $"/conversions/{conversion}/report{range}";
+            var funnelUrl = $"/funnels/{funnel}/report{range}";
+            var audienceUrl = $"/audiences/{audience}";
+            snapshots.Add(audienceUrl + "/members");
+            var data = (await owner.GetJson<JsonElement>(path + conversionUrl)).GetProperty("data")[0];
+            Assert.Equal(1d / size, data.GetProperty("rate").GetDouble());
+            var steps = (await owner.GetJson<JsonElement>(path + funnelUrl)).GetProperty("steps");
+            Assert.Equal(size, steps[0].GetProperty("users").GetInt32());
+            Assert.Equal(1, steps[1].GetProperty("users").GetInt32());
+            (await owner.Post(path + audienceUrl + "/refresh")).EnsureSuccessStatusCode();
+            var snapshot = await owner.GetJson<JsonElement>(path + audienceUrl + "/members");
+            Assert.Equal(size, snapshot.GetProperty("count").GetInt32());
+            Assert.Equal(HttpStatusCode.NotFound, (await owner.Post(other + audienceUrl + "/refresh")).StatusCode);
+            var grouped = $"/retention{range}&group_by=audience&audience_id={audience}";
+            Assert.Equal("member", (await owner.GetJson<JsonElement>(path + grouped)).GetProperty("data")[0].GetProperty("group").GetString());
+            foreach (var url in new[] { conversionUrl, funnelUrl, audienceUrl + "/members", grouped })
+                Assert.Equal(HttpStatusCode.NotFound, (await owner.Get(other + url)).StatusCode);
+            if (path == dev)
+                Assert.Equal(HttpStatusCode.BadRequest, (await owner.Post("/api/_flags", new {
+                    appId = app.Id, key = "theme", value = "test", environment = "production", audienceId = audience })).StatusCode);
+        }
+
+        using var scope = fixture.GetService<IServiceScopeFactory>().CreateScope();
+        var runner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
+        runner.MigrateDown(24);
+        runner.MigrateUp();
+        Assert.Equal(1, (await owner.GetJson<JsonElement>(prod + snapshots[0])).GetProperty("count").GetInt32());
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.Get(dev + snapshots[1])).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.Get(prod + snapshots[1])).StatusCode);
+        foreach (var path in new[] { prod, dev })
+            foreach (var kind in new[] { "conversions", "funnels", "audiences" })
+                Assert.Equal(2, (await owner.GetJson<JsonElement[]>($"{path}/{kind}")).Length);
+    }
+
     [Fact]
     public async Task DownloadAttributesRefundsToFirstChannelAndSeparatesCurrencies()
     {
