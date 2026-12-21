@@ -6,15 +6,15 @@ internal static class LuotopiaReports
 {
     // Preserve existing definitions when upgrading or reapplying migration 25.
     internal const string Insert = """
-        INSERT INTO product_conversions (id, app_id, is_debug, name, event_name)
+        INSERT INTO product_conversions_by_mode (id, app_id, is_debug, name, event_name)
         SELECT @conversion, @appId, @debug, @name, @goal WHERE NOT EXISTS
-        (SELECT 1 FROM product_conversions WHERE app_id=@appId AND is_debug=@debug AND event_name=@goal);
-        INSERT INTO product_funnels (id, app_id, is_debug, name, steps)
+        (SELECT 1 FROM product_conversions_by_mode WHERE app_id=@appId AND is_debug=@debug AND event_name=@goal);
+        INSERT INTO product_funnels_by_mode (id, app_id, is_debug, name, steps)
         SELECT @funnel, @appId, @debug, @journey, @steps WHERE NOT EXISTS
-        (SELECT 1 FROM product_funnels WHERE app_id=@appId AND is_debug=@debug AND steps=@steps);
-        INSERT INTO product_audiences (id, app_id, is_debug, name, description, conditions, window_days)
+        (SELECT 1 FROM product_funnels_by_mode WHERE app_id=@appId AND is_debug=@debug AND steps=@steps);
+        INSERT INTO product_audiences_by_mode (id, app_id, is_debug, name, description, conditions, window_days)
         SELECT @audience, @appId, @debug, @segment, '', @conditions, 30 WHERE NOT EXISTS
-        (SELECT 1 FROM product_audiences WHERE app_id=@appId AND is_debug=@debug AND name=@segment);
+        (SELECT 1 FROM product_audiences_by_mode WHERE app_id=@appId AND is_debug=@debug AND name=@segment);
         """;
 
     internal static IEnumerable<object> Parameters(string appId)

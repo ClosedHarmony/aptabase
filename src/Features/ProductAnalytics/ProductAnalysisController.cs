@@ -20,7 +20,7 @@ public sealed class ProductAnalysisController : PartitionedController
     public async Task<IActionResult> ListConversions(string appId)
     {
         if (!await CanRead(appId)) return Forbid();
-        var rows = await _db.Connection.QueryAsync<DefinitionRow>("SELECT id, app_id, name, event_name, created_at FROM product_conversions WHERE app_id = @appId AND is_debug = @DebugMode ORDER BY name", new { appId, DebugMode });
+        var rows = await _db.Connection.QueryAsync<DefinitionRow>("SELECT id, app_id, name, event_name, created_at FROM product_conversions_by_mode WHERE app_id = @appId AND is_debug = @DebugMode ORDER BY name", new { appId, DebugMode });
         return Ok(rows);
     }
 
@@ -30,7 +30,7 @@ public sealed class ProductAnalysisController : PartitionedController
         if (!await CanOwn(appId)) return Forbid();
         if (!IsEventName(request.EventName)) return BadRequest("event_name must be a safe event name.");
         var id = NanoId.New();
-        await _db.Connection.ExecuteAsync("INSERT INTO product_conversions (id, app_id, name, event_name, is_debug) VALUES (@id, @appId, @name, @eventName, @DebugMode)", new { id, appId, DebugMode, name = request.Name.Trim(), eventName = request.EventName });
+        await _db.Connection.ExecuteAsync("INSERT INTO product_conversions_by_mode (id, app_id, name, event_name, is_debug) VALUES (@id, @appId, @name, @eventName, @DebugMode)", new { id, appId, DebugMode, name = request.Name.Trim(), eventName = request.EventName });
         return Created($"{Request.Path}/{id}", new { Id = id });
     }
 
@@ -38,7 +38,7 @@ public sealed class ProductAnalysisController : PartitionedController
     public async Task<IActionResult> ConversionReport(string appId, string conversionId, [FromQuery] ProductAnalysisRequest request, CancellationToken ct)
     {
         if (!await CanRead(appId)) return Forbid();
-        var definition = await _db.Connection.QueryFirstOrDefaultAsync<DefinitionRow>("SELECT id, app_id, name, event_name, created_at FROM product_conversions WHERE id = @conversionId AND app_id = @appId AND is_debug = @DebugMode", new { conversionId, appId, DebugMode });
+        var definition = await _db.Connection.QueryFirstOrDefaultAsync<DefinitionRow>("SELECT id, app_id, name, event_name, created_at FROM product_conversions_by_mode WHERE id = @conversionId AND app_id = @appId AND is_debug = @DebugMode", new { conversionId, appId, DebugMode });
         if (definition is null) return NotFound();
         var (query, error) = ProductAnalysisQuery.Parse(request);
         if (query is null) return BadRequest(error);
@@ -52,7 +52,7 @@ public sealed class ProductAnalysisController : PartitionedController
     public async Task<IActionResult> ListFunnels(string appId)
     {
         if (!await CanRead(appId)) return Forbid();
-        var rows = await _db.Connection.QueryAsync<FunnelRow>("SELECT id, app_id, name, steps, created_at FROM product_funnels WHERE app_id = @appId AND is_debug = @DebugMode ORDER BY name", new { appId, DebugMode });
+        var rows = await _db.Connection.QueryAsync<FunnelRow>("SELECT id, app_id, name, steps, created_at FROM product_funnels_by_mode WHERE app_id = @appId AND is_debug = @DebugMode ORDER BY name", new { appId, DebugMode });
         return Ok(rows.Select(ToDefinition));
     }
 
@@ -62,7 +62,7 @@ public sealed class ProductAnalysisController : PartitionedController
         if (!await CanOwn(appId)) return Forbid();
         if (request.Steps.Any(x => !IsEventName(x))) return BadRequest("steps must contain safe event names.");
         var id = NanoId.New();
-        await _db.Connection.ExecuteAsync("INSERT INTO product_funnels (id, app_id, name, steps, is_debug) VALUES (@id, @appId, @name, @steps, @DebugMode)", new { id, appId, DebugMode, name = request.Name.Trim(), steps = JsonSerializer.Serialize(request.Steps) });
+        await _db.Connection.ExecuteAsync("INSERT INTO product_funnels_by_mode (id, app_id, name, steps, is_debug) VALUES (@id, @appId, @name, @steps, @DebugMode)", new { id, appId, DebugMode, name = request.Name.Trim(), steps = JsonSerializer.Serialize(request.Steps) });
         return Created($"{Request.Path}/{id}", new { Id = id });
     }
 
@@ -70,7 +70,7 @@ public sealed class ProductAnalysisController : PartitionedController
     public async Task<IActionResult> FunnelReport(string appId, string funnelId, [FromQuery] ProductAnalysisRequest request, CancellationToken ct)
     {
         if (!await CanRead(appId)) return Forbid();
-        var definition = await _db.Connection.QueryFirstOrDefaultAsync<FunnelRow>("SELECT id, app_id, name, steps, created_at FROM product_funnels WHERE id = @funnelId AND app_id = @appId AND is_debug = @DebugMode", new { funnelId, appId, DebugMode });
+        var definition = await _db.Connection.QueryFirstOrDefaultAsync<FunnelRow>("SELECT id, app_id, name, steps, created_at FROM product_funnels_by_mode WHERE id = @funnelId AND app_id = @appId AND is_debug = @DebugMode", new { funnelId, appId, DebugMode });
         if (definition is null) return NotFound();
         var (query, error) = ProductAnalysisQuery.Parse(request);
         if (query is null) return BadRequest(error);
@@ -131,7 +131,7 @@ public sealed class ProductAnalysisController : PartitionedController
         if (query.GroupBy == "audience")
         {
             var ids = (await _db.Connection.QueryAsync<string?>(new CommandDefinition(@"
-                SELECT m.user_id FROM product_audiences a LEFT JOIN product_audience_members m
+                SELECT m.user_id FROM product_audiences_by_mode a LEFT JOIN product_audience_members m
                 ON a.id = m.audience_id AND m.active WHERE a.id = @audienceId AND a.app_id = @appId AND a.is_debug = @DebugMode LIMIT 1001",
                 new { appId, audienceId, DebugMode }, cancellationToken: ct))).ToArray();
             if (ids.Length is 0 or > 1000) return null;

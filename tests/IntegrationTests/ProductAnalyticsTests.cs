@@ -27,7 +27,7 @@ public class ProductAnalyticsTests(IntegrationTestsFixture fixture)
                 ('_DEBUG',0,'c','app_open'),('_DEBUG',2,'c','review_submit')]) AS item)
             """);
         Assert.Equal(HttpStatusCode.Forbidden, (await fixture.UserB.Get(dev + "/retention" + range)).StatusCode);
-        var snapshots = new List<string>();
+        var audienceIds = new Dictionary<string, string>();
         foreach (var (path, other, size, goal, start, segment) in new[] {
             (prod, dev, 1, "review_submit", "course_view", "Course viewers"),
             (dev, prod, 2, "screen_view", "app_open", "App launches") })
@@ -46,7 +46,7 @@ public class ProductAnalyticsTests(IntegrationTestsFixture fixture)
             var conversionUrl = $"/conversions/{conversion}/report{range}";
             var funnelUrl = $"/funnels/{funnel}/report{range}";
             var audienceUrl = $"/audiences/{audience}";
-            snapshots.Add(audienceUrl + "/members");
+            audienceIds[path] = audience;
             var data = (await owner.GetJson<JsonElement>(path + conversionUrl)).GetProperty("data")[0];
             Assert.Equal(1d / size, data.GetProperty("rate").GetDouble());
             var steps = (await owner.GetJson<JsonElement>(path + funnelUrl)).GetProperty("steps");
@@ -66,12 +66,25 @@ public class ProductAnalyticsTests(IntegrationTestsFixture fixture)
         }
 
         using var scope = fixture.GetService<IServiceScopeFactory>().CreateScope();
+        // A rolled-back image uses the original names without a mode predicate.
+        await using var db = scope.ServiceProvider.GetRequiredService<Aptabase.Data.IDbContext>().Connection;
+        var appId = app.Id;
+        foreach (var kind in new[] { "conversions", "funnels", "audiences" })
+        {
+            var legacy = await db.QueryAsync<string>($"SELECT id FROM product_{kind} WHERE app_id=@appId", new { appId });
+            var current = await owner.GetJson<JsonElement[]>($"{prod}/{kind}");
+            Assert.Equal(current.Select(x => x.GetProperty("id").GetString()).Order(), legacy.Order());
+        }
+        var debugId = audienceIds[dev];
+        var debugMembers = $"/audiences/{debugId}/members";
+        Assert.Equal(0, await db.ExecuteAsync("DELETE FROM product_audiences WHERE app_id=@appId AND id=@debugId", new { appId, debugId }));
+        Assert.Equal(2, (await owner.GetJson<JsonElement>(dev + debugMembers)).GetProperty("count").GetInt32());
         var runner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
         runner.MigrateDown(24);
         runner.MigrateUp();
-        Assert.Equal(1, (await owner.GetJson<JsonElement>(prod + snapshots[0])).GetProperty("count").GetInt32());
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.Get(dev + snapshots[1])).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.Get(prod + snapshots[1])).StatusCode);
+        Assert.Equal(1, (await owner.GetJson<JsonElement>($"{prod}/audiences/{audienceIds[prod]}/members")).GetProperty("count").GetInt32());
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.Get(dev + debugMembers)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.Get(prod + debugMembers)).StatusCode);
         foreach (var path in new[] { prod, dev })
             foreach (var kind in new[] { "conversions", "funnels", "audiences" })
                 Assert.Equal(2, (await owner.GetJson<JsonElement[]>($"{path}/{kind}")).Length);

@@ -27,7 +27,7 @@ public sealed class AudiencesController : PartitionedController
     {
         if (!await CanReadApp(appId)) return Forbid();
         var rows = await _db.Connection.QueryAsync<AudienceRow>(
-            "SELECT id, app_id, name, description, conditions, window_days, created_at, modified_at AS updated_at FROM product_audiences WHERE app_id = @appId AND is_debug = @DebugMode ORDER BY name",
+            "SELECT id, app_id, name, description, conditions, window_days, created_at, modified_at AS updated_at FROM product_audiences_by_mode WHERE app_id = @appId AND is_debug = @DebugMode ORDER BY name",
             new { appId, DebugMode });
         return Ok(rows.Select(ToModel));
     }
@@ -41,7 +41,7 @@ public sealed class AudiencesController : PartitionedController
 
         var id = NanoId.New();
         await _db.Connection.ExecuteAsync(
-            "INSERT INTO product_audiences (id, app_id, name, description, conditions, window_days, is_debug) VALUES (@id, @appId, @name, @description, @conditions, @windowDays, @DebugMode)",
+            "INSERT INTO product_audiences_by_mode (id, app_id, name, description, conditions, window_days, is_debug) VALUES (@id, @appId, @name, @description, @conditions, @windowDays, @DebugMode)",
             new { id, appId, DebugMode, name = request.Name.Trim(), description = request.Description.Trim(), conditions = JsonSerializer.Serialize(request.Conditions), windowDays = request.WindowDays });
         return Created($"{Request.Path}/{id}", new { Id = id });
     }
@@ -69,7 +69,7 @@ public sealed class AudiencesController : PartitionedController
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var row = await connection.QuerySingleOrDefaultAsync<AudienceRow>(new CommandDefinition(
-            "SELECT conditions, window_days FROM product_audiences WHERE app_id = @appId AND id = @audienceId AND is_debug = @DebugMode FOR UPDATE",
+            "SELECT conditions, window_days FROM product_audiences_by_mode WHERE app_id = @appId AND id = @audienceId AND is_debug = @DebugMode FOR UPDATE",
             new { appId, audienceId, DebugMode }, transaction, cancellationToken: cancellationToken));
         if (row is null) return NotFound();
         if (row.WindowDays is < 1 or > 365) return BadRequest("Audience window must be 1–365 days.");
@@ -106,9 +106,9 @@ public sealed class AudiencesController : PartitionedController
         await cn.OpenAsync(HttpContext.RequestAborted);
         await using var tx = await cn.BeginTransactionAsync(HttpContext.RequestAborted);
         var deleted = await cn.ExecuteAsync(@"
-            SELECT id FROM product_audiences WHERE id = @audienceId AND app_id = @appId AND is_debug = @DebugMode FOR UPDATE;
-            DELETE FROM product_audience_members WHERE audience_id IN (SELECT id FROM product_audiences WHERE id = @audienceId AND app_id = @appId AND is_debug = @DebugMode);
-            DELETE FROM product_audiences WHERE id = @audienceId AND app_id = @appId AND is_debug = @DebugMode", new { appId, audienceId, DebugMode }, tx);
+            SELECT id FROM product_audiences_by_mode WHERE id = @audienceId AND app_id = @appId AND is_debug = @DebugMode FOR UPDATE;
+            DELETE FROM product_audience_members WHERE audience_id IN (SELECT id FROM product_audiences_by_mode WHERE id = @audienceId AND app_id = @appId AND is_debug = @DebugMode);
+            DELETE FROM product_audiences_by_mode WHERE id = @audienceId AND app_id = @appId AND is_debug = @DebugMode", new { appId, audienceId, DebugMode }, tx);
         await tx.CommitAsync(HttpContext.RequestAborted);
         return deleted == 0 ? NotFound() : NoContent();
     }
@@ -133,7 +133,7 @@ public sealed class AudiencesController : PartitionedController
     }
 
     private Task<AudienceRow?> GetAudience(string appId, string audienceId)
-        => _db.Connection.QueryFirstOrDefaultAsync<AudienceRow>("SELECT window_days FROM product_audiences WHERE app_id = @appId AND id = @audienceId AND is_debug = @DebugMode", new { appId, audienceId, DebugMode });
+        => _db.Connection.QueryFirstOrDefaultAsync<AudienceRow>("SELECT window_days FROM product_audiences_by_mode WHERE app_id = @appId AND id = @audienceId AND is_debug = @DebugMode", new { appId, audienceId, DebugMode });
 
     private static ProductAudience ToModel(AudienceRow row) => new()
     {

@@ -65,7 +65,8 @@ membership and event data are separate. A definition ID from another mode
 returns 404 on report or snapshot lookup. Debug downloads use
 `product-report-debug.json`.
 
-Postgres migration 0025 assigns existing definitions to Release. For active
+Postgres migration 0025 assigns existing definitions to Release. Migration
+0026 installs the compatibility views and seeds the presets. For active
 apps named `Luotopia` (case insensitive, trimmed), it adds the following
 defaults. New apps with that name receive them on creation. Renaming an app
 does not change saved reports. Matching goals, serialized steps and audience
@@ -82,14 +83,47 @@ observations. Custom layouts remain browser-local. Existing layouts take
 precedence in Release. Debug uses its own layout per app. No new environment
 variables or ClickHouse migrations are required.
 
-Stop old replicas before upgrading. The automatic image-only fallback in
-`deploy/rollout.sh` cannot safely cross migration 0025. Keep report access
-closed during the upgrade until the database and image agree on the mode.
-Older code cannot distinguish Debug
-definitions. To roll back, stop writes, back up Postgres and restore the
-pre-upgrade backup or run migration 0025 Down before starting older code.
-Down removes Debug snapshots and definitions, retaining all Release rows
-including new presets. Restoring a backup also discards later Postgres writes.
+### Image rollback across report modes
+
+Back up Postgres before deploying. Use the normal single-service Compose
+rollout. Migration 0026 renames the three definition tables with a `_by_mode`
+suffix. The original names become writable Release-only views with a check
+option. Existing foreign keys and membership snapshots keep their IDs. The
+new application uses the underlying tables for partitioned reports. These
+views provide compatibility for older application queries, not database role
+isolation. The flags API deliberately uses the Release views.
+
+On failure let `deploy/rollout.sh` restore the previous image **without
+downgrading Postgres**. The pre-partition image (`40d0556`) continues to
+read and edit Release definitions. Debug definitions and snapshots remain
+stored until re-upgrade. Release presets remain visible. If 0026 fails on a
+fresh upgrade from 0024, version 0025 has added only default-false columns.
+No Debug presets are committed until the views are ready.
+
+The intermediate development image `df66a41` uses the old names for Debug
+and cannot serve Debug on schema 0026. Upgrade any existing development
+database at 0025 to 0026 before testing image fallback. Never leave a
+pre-partition image running on 0025 with Debug rows. An explicit database
+downgrade requires stopping the service and backing up first. Reverting 0026
+removes the views. Reverting 0025 deletes Debug snapshots and definitions.
+
+To verify a release, use a disposable Compose project with its own Postgres,
+ClickHouse, MailCatcher and HTTPS proxy. Never inject failures on a live host.
+
+1. Start `40d0556`, create Luotopia, ingest `course_view`, `review_submit`
+   in Release and `app_open`, `screen_view` in Debug with distinct event IDs.
+   Refresh a Release audience and retain the full members response.
+2. In the isolated project only, configure the candidate with email and OIDC
+   enabled. The rollout check requires OIDC alone. While the candidate is
+   serving, refresh a Debug audience and save its members and definition IDs.
+3. Require a failed rollout exit, restored image pin, healthy previous image
+   with email disabled, and an unchanged Release snapshot. Check all three
+   definition lists and request Debug IDs through the old Release routes.
+   Reads, refresh and delete must return 404. Create a Release conversion
+   and refresh the Release audience through the previous image.
+4. Recreate the candidate with the same databases. Compare both snapshots,
+   all four historical event IDs, Debug definition IDs and the newly created
+   Release conversion. Run `docker compose down -v` only for that test project.
 
 ## Remote config by audience
 

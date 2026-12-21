@@ -1,4 +1,3 @@
-using Dapper;
 using FluentMigrator;
 
 namespace Aptabase.Data.Migrations;
@@ -13,12 +12,7 @@ public sealed class ProductReportModes : Migration
         foreach (var table in Tables)
             Alter.Table(table).AddColumn("is_debug").AsBoolean().NotNullable().WithDefaultValue(false);
 
-        Execute.WithConnection((db, tx) =>
-        {
-            var apps = db.Query<string>("SELECT id FROM apps WHERE lower(trim(name)) = 'luotopia' AND deleted_at IS NULL", transaction: tx);
-            foreach (var appId in apps)
-                db.Execute(LuotopiaReports.Insert, LuotopiaReports.Parameters(appId), tx);
-        });
+        // Seed only after the Release-only compatibility views exist in 0026.
     }
 
     public override void Down()
