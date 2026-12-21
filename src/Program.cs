@@ -147,7 +147,7 @@ public partial class Program
                 partition => new FixedWindowRateLimiterOptions
                 {
                     AutoReplenishment = true,
-                    PermitLimit = 20,
+                    PermitLimit = 100,
                     Window = TimeSpan.FromSeconds(1)
                 })
             );
