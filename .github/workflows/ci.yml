@@ -256,7 +256,7 @@ jobs:
 
           docker manifest push $REGISTRY/$REPOSITORY:$IMAGE_TAG
         env:
-          REGISTRY: ghcr.io/aptabase
+          REGISTRY: ghcr.io/closedharmony
           REPOSITORY: aptabase
           IMAGE_TAG: main
 
