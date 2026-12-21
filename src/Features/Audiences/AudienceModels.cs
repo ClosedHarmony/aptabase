@@ -55,6 +55,8 @@ public sealed class AudienceMember
     public string UserId { get; set; } = "";
     public DateTime EnteredAt { get; set; }
     public DateTime LastSeen { get; set; }
+    public DateTime? ExitedAt { get; set; }
+    public bool Active { get; set; } = true;
     public ulong Events { get; set; }
     public ulong Sessions { get; set; }
 }

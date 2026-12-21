@@ -46,16 +46,51 @@ public sealed class AudiencesController : Controller
     }
 
     [HttpGet("/api/_apps/{appId}/audiences/{audienceId}/members")]
-    public async Task<IActionResult> Members(string appId, string audienceId, CancellationToken cancellationToken)
+    public async Task<IActionResult> Members(string appId, string audienceId, [FromQuery] bool includeExited, CancellationToken cancellationToken)
     {
         if (!await CanReadApp(appId)) return Forbid();
         var row = await GetAudience(appId, audienceId);
         if (row is null) return NotFound();
+        var members = await _db.Connection.QueryAsync<AudienceMember>(
+            $"SELECT user_id AS UserId, entered_at AS EnteredAt, last_seen AS LastSeen, exited_at AS ExitedAt, active AS Active, events AS Events, sessions AS Sessions FROM product_audience_members WHERE audience_id = @audienceId {(includeExited ? "" : "AND active = true")} ORDER BY entered_at ASC LIMIT {MaxMembers}",
+            new { audienceId });
+        var result = members.Take(MaxMembers).ToArray();
+        return Ok(new { AudienceId = audienceId, WindowDays = row.WindowDays, Count = result.Length, Truncated = result.Length == MaxMembers, Members = result });
+    }
+
+    [HttpPost("/api/_apps/{appId}/audiences/{audienceId}/refresh")]
+    public async Task<IActionResult> Refresh(string appId, string audienceId, CancellationToken cancellationToken)
+    {
+        if (!await CanOwnApp(appId)) return Forbid();
+        var row = await GetAudience(appId, audienceId);
+        if (row is null) return NotFound();
         var conditions = JsonSerializer.Deserialize<AudienceConditions>(row.Conditions) ?? new();
-        var args = AudienceQueryArgs(appId, row.WindowDays, conditions);
-        var members = (await _queryClient.NamedQueryAsync<AudienceMember>("audience_members__v1", args, cancellationToken))
-            .Take(MaxMembers).ToArray();
-        return Ok(new { AudienceId = audienceId, WindowDays = row.WindowDays, Count = members.Length, Truncated = members.Length == MaxMembers, Members = members });
+        var live = (await _queryClient.NamedQueryAsync<AudienceMember>("audience_members__v1", AudienceQueryArgs(appId, row.WindowDays, conditions), cancellationToken)).Take(MaxMembers).ToArray();
+        await using var connection = _db.Connection;
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        foreach (var member in live)
+        {
+            await connection.ExecuteAsync(@"
+                INSERT INTO product_audience_members (audience_id, user_id, entered_at, last_seen, exited_at, active, events, sessions)
+                VALUES (@audienceId, @userId, @enteredAt, @lastSeen, NULL, true, @events, @sessions)
+                ON CONFLICT (audience_id, user_id) DO UPDATE SET
+                    entered_at = CASE WHEN product_audience_members.active THEN product_audience_members.entered_at ELSE EXCLUDED.entered_at END,
+                    last_seen = EXCLUDED.last_seen, exited_at = NULL, active = true,
+                    events = EXCLUDED.events, sessions = EXCLUDED.sessions, updated_at = CURRENT_TIMESTAMP",
+                new { audienceId, userId = member.UserId, enteredAt = member.EnteredAt, lastSeen = member.LastSeen, member.Events, member.Sessions }, transaction);
+        }
+        if (live.Length < MaxMembers)
+        {
+            await connection.ExecuteAsync(@"
+                UPDATE product_audience_members
+                SET active = false, exited_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+                WHERE audience_id = @audienceId AND active = true
+                AND user_id <> ALL(@userIds)",
+                new { audienceId, userIds = live.Select(x => x.UserId).ToArray() }, transaction);
+        }
+        await transaction.CommitAsync(cancellationToken);
+        return Ok(new { AudienceId = audienceId, Refreshed = live.Length, Truncated = live.Length == MaxMembers, RefreshedAt = DateTime.UtcNow });
     }
 
     [HttpDelete("/api/_apps/{appId}/audiences/{audienceId}")]

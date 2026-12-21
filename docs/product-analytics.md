@@ -60,6 +60,7 @@ account id is absent. The API is:
 - `GET /api/_apps/{appId}/audiences`
 - `POST /api/_apps/{appId}/audiences`
 - `GET /api/_apps/{appId}/audiences/{audienceId}/members`
+- `POST /api/_apps/{appId}/audiences/{audienceId}/refresh`
 - `DELETE /api/_apps/{appId}/audiences/{audienceId}`
 
 Creation requires app ownership. Reading members allows an owner, admin,
@@ -72,6 +73,15 @@ matching event time, last seen time, event count, and session count.
 The migration is `0021_ProductAudiences`. Rolling back removes only audience
 definitions and leaves event data intact. Existing event ingestion and
 dashboard queries continue to work without this table.
+
+Migration `0023_AudienceMemberSnapshots` adds persisted member state. Refresh
+uses the live ClickHouse match, preserves `EnteredAt` for continuing members,
+sets `ExitedAt` when a member is absent from a complete refresh, and clears the
+exit time when that identity re-enters. A refresh capped at 1,000 members does
+not mark missing members as exited, which avoids false exits from a truncated
+scan. Members are returned from Postgres and can include inactive members with
+`includeExited=true`. Rolling back `0023` removes snapshots while retaining
+audience definitions and event data.
 
 ## Conversions, funnels, and retention
 
