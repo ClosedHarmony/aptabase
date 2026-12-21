@@ -1,0 +1,140 @@
+name: Deploy
+
+# Deploys the Aptabase image of one commit to our production server, the way the Luotopia-Server
+# repository deploys its own image: the server never pulls from a registry and holds no registry
+# credential. This job takes the image that Aptabase CI published for the commit
+# (ghcr.io/closedharmony/aptabase:<commit>), streams it to the server over SSH, and runs
+# deploy/rollout.sh there: the compose service is pinned to that version, recreated, checked, and
+# put back on its previous version when it does not come up.
+#
+# Started by hand, as the server's CD is:
+#   gh workflow run deploy.yml --ref <commit, branch or tag>
+# The commit's Aptabase CI run must have finished first: its publish job is what puts the image
+# in the registry. Aptabase itself runs from the compose file of the Luotopia-Server repository,
+# in /root/dockerData/luotopia on the server; this workflow changes no file there but .env's
+# APTABASE_VERSION.
+#
+# Repository secrets:
+#   DEPLOY_SSH_HOST  the server's public address (these runners are GitHub's, not on the server's network)
+#   DEPLOY_SSH_PORT  its SSH port (optional; 22 when not set)
+#   DEPLOY_SSH_USER  a user that reaches the docker daemon and reads /root/dockerData/luotopia/.env
+#   DEPLOY_SSH_KEY   a private key authorized for that user (no passphrase)
+# Without them the run says so and succeeds without deploying.
+
+on:
+  workflow_dispatch:
+
+# One production, and a container is recreated in place: never two of these at once.
+concurrency:
+  group: aptabase-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  IMAGE: ghcr.io/closedharmony/aptabase
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  deploy:
+    name: Deploy to production (image over SSH)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the commit to deploy
+        uses: actions/checkout@v7
+
+      - name: The image of this commit
+        id: image
+        run: echo "ref=$IMAGE:$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Check that the deploy can be configured
+        id: config
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ] || [ -z "$DEPLOY_KEY" ]; then
+            echo "::notice::DEPLOY_SSH_HOST/DEPLOY_SSH_USER/DEPLOY_SSH_KEY are not all configured; skipping the deploy."
+            echo "configured=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to GitHub Container Registry
+        if: steps.config.outputs.configured != 'no'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Take the commit's image out of the registry
+        if: steps.config.outputs.configured != 'no'
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+        run: |
+          set -euo pipefail
+          # The image is published for two platforms as one list; the server is amd64.
+          if ! docker pull --platform linux/amd64 "$IMAGE_REF"; then
+            echo "::error::$IMAGE_REF is not in the registry. The Aptabase CI run of this commit publishes it (job publish); wait for it or start it."
+            exit 1
+          fi
+          docker image inspect --format 'image {{.Id}} ({{.Architecture}}), {{.Size}} bytes' "$IMAGE_REF"
+
+      - name: Stream the image to the server
+        if: steps.config.outputs.configured != 'no'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+        run: |
+          set -euo pipefail
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          # An array, so an option value with a space in it stays one argument.
+          SSH_OPTS=(-i "${KEY_FILE}" -p "${DEPLOY_PORT:-22}" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -o ServerAliveInterval=20)
+          TARGET="${DEPLOY_USER}@${DEPLOY_HOST}"
+          echo "Streaming ${IMAGE_REF} to the server"
+          docker save "$IMAGE_REF" | gzip -1 | ssh "${SSH_OPTS[@]}" "$TARGET" 'gunzip | docker load'
+
+      - name: Roll out on the server
+        if: steps.config.outputs.configured != 'no'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+        run: |
+          set -euo pipefail
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          SSH_OPTS=(-i "${KEY_FILE}" -p "${DEPLOY_PORT:-22}" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -o ServerAliveInterval=20)
+          TARGET="${DEPLOY_USER}@${DEPLOY_HOST}"
+          ROLLOUT=/root/dockerData/luotopia/deploy/aptabase-rollout.sh
+          # The rollout that runs is the one in the commit being deployed, never whichever copy sits on
+          # the server. The copy there is compared with it by content and replaced when it differs; the
+          # committed content arrives on stdin, which the remote side reads only when it replaces it.
+          WANT="$(sha256sum deploy/rollout.sh | cut -d' ' -f1)"
+          # shellcheck disable=SC2029
+          ssh "${SSH_OPTS[@]}" "$TARGET" "
+            set -euo pipefail
+            mkdir -p /root/dockerData/luotopia/deploy
+            got=\$(sha256sum < '${ROLLOUT}' 2>/dev/null | cut -d' ' -f1 || true)
+            if [ \"\$got\" != '${WANT}' ]; then
+              cat > '${ROLLOUT}'
+              chmod 0700 '${ROLLOUT}'
+            fi
+            '${ROLLOUT}' '${IMAGE_REF}'
+          " < deploy/rollout.sh
