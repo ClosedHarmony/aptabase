@@ -7,11 +7,19 @@ DESCRIPTION >
 
 SCHEMA >
     `app_id` String `json:$.appId`,
+    `event_id` String `json:$.eventId`,
+    `event_version` UInt16 `json:$.eventVersion`,
+    `received_at` DateTime `json:$.receivedAt`,
+    `source` LowCardinality(String) `json:$.source`,
+    `consent_state` LowCardinality(String) `json:$.consentState`,
+    `installation_id` String `json:$.installationId`,
+    `account_id` String `json:$.accountId`,
     `timestamp` DateTime `json:$.timestamp`,
     `event_name` String `json:$.eventName`,
     `user_id` String `json:$.userId`,
     `session_id` String `json:$.sessionId`,
     `os_name` LowCardinality(String) `json:$.osName`,
+    `platform` LowCardinality(String) `json:$.platform`,
     `os_version` String `json:$.osVersion`,
     `locale` LowCardinality(String) `json:$.locale`,
     `app_version` String `json:$.appVersion`,
@@ -24,6 +32,7 @@ SCHEMA >
     `city` String `json:$.city`,
     `string_props` String `json:$.stringProps`,
     `numeric_props` String `json:$.numericProps`,
+    `user_properties` String `json:$.userProperties`,
     `ttl` DateTime `json:$.ttl`,
     `device_model` String `json:$.deviceModel`
 

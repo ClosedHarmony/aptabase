@@ -90,10 +90,11 @@ public partial class Program
                             .PersistKeysToAWSSystemsManager("/aptabase/production/aspnet-dataprotection/");
         }
 
-        builder.Services.AddControllers();
+        builder.Services.AddControllers().AddJsonOptions(options => options.JsonSerializerOptions.MaxDepth = 8);
         builder.Services.AddResponseCaching();
 
         builder.Services.AddMemoryCache();
+        builder.Services.AddSingleton<IEventDeduplicator, EventDeduplicator>();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
                         .AddCookie(options =>

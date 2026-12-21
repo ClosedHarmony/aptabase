@@ -1,0 +1,9 @@
+ALTER TABLE events ADD COLUMN IF NOT EXISTS event_id String DEFAULT '';
+ALTER TABLE events ADD COLUMN IF NOT EXISTS event_version UInt16 DEFAULT 0;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS received_at DateTime DEFAULT now();
+ALTER TABLE events ADD COLUMN IF NOT EXISTS source LowCardinality(String) DEFAULT 'legacy';
+ALTER TABLE events ADD COLUMN IF NOT EXISTS consent_state LowCardinality(String) DEFAULT 'unknown';
+ALTER TABLE events ADD COLUMN IF NOT EXISTS installation_id String DEFAULT '';
+ALTER TABLE events ADD COLUMN IF NOT EXISTS account_id String DEFAULT '';
+ALTER TABLE events ADD COLUMN IF NOT EXISTS platform LowCardinality(String) DEFAULT '';
+ALTER TABLE events ADD COLUMN IF NOT EXISTS user_properties String DEFAULT '{}';

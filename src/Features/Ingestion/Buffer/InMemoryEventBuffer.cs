@@ -2,38 +2,53 @@ namespace Aptabase.Features.Ingestion.Buffer;
 
 public interface IEventBuffer
 {
-    void Add(ref TrackingEvent @event);
-    void AddRange(ref TrackingEvent[] events);
-    void AddRange(ref IEnumerable<TrackingEvent> events);
+    bool Add(ref TrackingEvent @event);
+    int AddRange(ref TrackingEvent[] events);
+    int AddRange(ref IEnumerable<TrackingEvent> events);
     TrackingEvent[] TakeAll();
 }
 
 public class InMemoryEventBuffer : IEventBuffer
 {
+    public const int Capacity = 10_000;
     private List<TrackingEvent> _buffer = new();
     private object _lock = new object();
 
-    public void Add(ref TrackingEvent @event)
+    public bool Add(ref TrackingEvent @event)
     {
         lock (_lock)
         {
+            if (_buffer.Count >= Capacity)
+                return false;
             _buffer.Add(@event);
+            return true;
         }
     }
 
-    public void AddRange(ref TrackingEvent[] events)
+    public int AddRange(ref TrackingEvent[] events)
     {
         lock (_lock)
         {
-            _buffer.AddRange(events);
+            var count = Math.Min(events.Length, Capacity - _buffer.Count);
+            if (count > 0)
+                _buffer.AddRange(events[..count]);
+            return count;
         }
     }
 
-    public void AddRange(ref IEnumerable<TrackingEvent> events)
+    public int AddRange(ref IEnumerable<TrackingEvent> events)
     {
         lock (_lock)
         {
-            _buffer.AddRange(events);
+            var count = 0;
+            foreach (var @event in events)
+            {
+                if (_buffer.Count >= Capacity)
+                    break;
+                _buffer.Add(@event);
+                count++;
+            }
+            return count;
         }
     }
 

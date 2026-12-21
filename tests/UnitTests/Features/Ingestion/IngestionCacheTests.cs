@@ -10,14 +10,12 @@ namespace Aptabase.UnitTests.Features.Ingestion;
 public class IngestionCacheTests
 {
     private readonly Mock<IAppQueries> _queries;
-    private readonly MemoryCache _cache;
     private readonly IngestionCache _sut;
 
     public IngestionCacheTests()
     {
         _queries = new Mock<IAppQueries>();
-        _cache = new MemoryCache(new MemoryCacheOptions());
-        _sut = new IngestionCache(_cache, _queries.Object);
+        _sut = new IngestionCache(_queries.Object);
     }
 
     [Fact]
@@ -27,11 +25,9 @@ public class IngestionCacheTests
 
         var app = await _sut.FindByAppKey("A-DEV-000", default);
         app.Id.Should().Be(string.Empty);
-        _cache.Count.Should().Be(1);
 
         var app2 = await _sut.FindByAppKey("A-DEV-000", default);
         app2.Id.Should().Be(string.Empty);
-        _cache.Count.Should().Be(1);
 
         _queries.Verify(q => q.GetActiveAppByAppKey(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once());
         _queries.Verify(q => q.MaskAsOnboarded(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never());
@@ -44,11 +40,9 @@ public class IngestionCacheTests
 
         var app = await _sut.FindByAppKey("A-DEV-000", default);
         app.Id.Should().Be("1234");
-        _cache.Count.Should().Be(1);
 
         var app2 = await _sut.FindByAppKey("A-DEV-000", default);
         app2.Id.Should().Be("1234");
-        _cache.Count.Should().Be(1);
 
         _queries.Verify(q => q.GetActiveAppByAppKey(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once());
         _queries.Verify(q => q.MaskAsOnboarded(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once());
@@ -144,39 +138,4 @@ public class IngestionCacheTests
         _queries.Verify(q => q.GetActiveAppByAppKey(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
-    [Fact]
-    public async Task Should_Not_Query_When_Cache_Is_Filled_After_A_Stale_Miss()
-    {
-        // Simulates a caller that saw a miss, then resumed after the previous lookup filled the cache
-        var cache = new StaleFirstReadCache();
-        cache.Inner.Set("APP-KEY-STATUS-A-DEV-000", new CachedApplication(new Application { Id = "1234" }));
-        var sut = new IngestionCache(cache, _queries.Object);
-
-        var app = await sut.FindByAppKey("A-DEV-000", default);
-
-        app.Id.Should().Be("1234");
-        _queries.Verify(q => q.GetActiveAppByAppKey(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never());
-    }
-
-    private sealed class StaleFirstReadCache : IMemoryCache
-    {
-        public MemoryCache Inner { get; } = new(new MemoryCacheOptions());
-        private bool _staleRead = true;
-
-        public bool TryGetValue(object key, out object? value)
-        {
-            if (_staleRead)
-            {
-                _staleRead = false;
-                value = null;
-                return false;
-            }
-
-            return Inner.TryGetValue(key, out value);
-        }
-
-        public ICacheEntry CreateEntry(object key) => Inner.CreateEntry(key);
-        public void Remove(object key) => Inner.Remove(key);
-        public void Dispose() => Inner.Dispose();
-    }
 }

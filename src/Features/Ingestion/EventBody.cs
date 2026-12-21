@@ -11,6 +11,9 @@ public class SystemProperties
     [StringLength(30)]
     public string? OSName { get; set; }
 
+    [StringLength(30)]
+    public string? Platform { get; set; }
+
     [StringLength(100)]
     public string? OSVersion { get; set; }
 
@@ -34,10 +37,31 @@ public class SystemProperties
 
     [StringLength(100)]
     public string? DeviceModel { get; set; }
+
+    [StringLength(128)]
+    public string? InstallationId { get; set; }
 }
 
 public class EventBody
 {
+    [StringLength(128)]
+    public string? EventId { get; set; }
+
+    [Range(0, ushort.MaxValue)]
+    public int EventVersion { get; set; }
+
+    [StringLength(32)]
+    public string? Source { get; set; }
+
+    [StringLength(32)]
+    public string? ConsentState { get; set; }
+
+    [StringLength(128)]
+    public string? InstallationId { get; set; }
+
+    [StringLength(128)]
+    public string? AccountId { get; set; }
+
     [Required, StringLength(60)]
     public string EventName { get; set; } = "";
 
@@ -53,6 +77,8 @@ public class EventBody
 
     public SystemProperties SystemProps { get; set; } = new();
     public JsonDocument? Props { get; set; }
+
+    public JsonDocument? UserProperties { get; set; }
 
     public (JsonObject, JsonObject) SplitProps()
     {
@@ -114,6 +140,10 @@ public class EventBody
         if (!valid)
             return (false, msg);
 
+        (valid, msg) = ValidateUserProperties();
+        if (!valid)
+            return (false, msg);
+
         return (true, string.Empty);
     }
 
@@ -167,6 +197,12 @@ public class EventBody
             if (Props.RootElement.ValueKind != JsonValueKind.Object)
                 return (false, $"Props must be an object or a valid stringified JSON, was: {Props.RootElement.GetRawText()}");
 
+            if (Props.RootElement.GetRawText().Length > 64 * 1024)
+                return (false, "Props must be less than or equal to 65536 bytes.");
+
+            if (Props.RootElement.EnumerateObject().Count() > 50)
+                return (false, "Props must contain no more than 50 properties.");
+
             foreach (var prop in Props.RootElement.EnumerateObject())
             {
                 if (string.IsNullOrWhiteSpace(prop.Name))
@@ -174,9 +210,66 @@ public class EventBody
 
                 if (prop.Name.Length > 40)
                     return (false, $"Property key '{prop.Name}' must be less than or equal to 40 characters. Props was: {Props.RootElement.GetRawText()}");
+
+                if (IsSensitiveKey(prop.Name))
+                    return (false, $"Property key '{prop.Name}' is not allowed.");
             }
         }
 
+        if (!string.IsNullOrEmpty(EventId) && !IsSafeIdentifier(EventId, 128))
+            return (false, "EventId is not valid.");
+        if (!string.IsNullOrEmpty(InstallationId) && !IsSafeIdentifier(InstallationId, 128))
+            return (false, "InstallationId is not valid.");
+        if (!string.IsNullOrEmpty(AccountId) && !IsSafeIdentifier(AccountId, 128))
+            return (false, "AccountId is not valid.");
+        Source = string.IsNullOrEmpty(Source) ? "legacy" : Source;
+        ConsentState = string.IsNullOrEmpty(ConsentState) ? "unknown" : ConsentState;
+        if (string.IsNullOrWhiteSpace(EventName)
+            || !IsSafeIdentifier(EventName, 60)
+            || !IsSafeIdentifier(Source, 32)
+            || !IsSafeIdentifier(ConsentState, 32))
+            return (false, "Event metadata contains an invalid identifier.");
+
+        return (true, string.Empty);
+    }
+
+    private static bool IsSafeIdentifier(string value, int maxLength)
+        => value.Length <= maxLength && value.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' or ':');
+
+    private static bool IsSensitiveKey(string key) =>
+        key.Contains("password", StringComparison.OrdinalIgnoreCase)
+        || key.Contains("passwd", StringComparison.OrdinalIgnoreCase)
+        || key.Contains("secret", StringComparison.OrdinalIgnoreCase)
+        || key.Contains("token", StringComparison.OrdinalIgnoreCase)
+        || key.Contains("cookie", StringComparison.OrdinalIgnoreCase)
+        || key.Contains("authorization", StringComparison.OrdinalIgnoreCase)
+        || key.Contains("api_key", StringComparison.OrdinalIgnoreCase)
+        || key.Contains("api-key", StringComparison.OrdinalIgnoreCase)
+        || key.Contains("email", StringComparison.OrdinalIgnoreCase)
+        || key.Contains("phone", StringComparison.OrdinalIgnoreCase)
+        || key.Contains("student", StringComparison.OrdinalIgnoreCase)
+        || key.Contains("user_name", StringComparison.OrdinalIgnoreCase)
+        || key.Contains("username", StringComparison.OrdinalIgnoreCase);
+
+    private (bool, string) ValidateUserProperties()
+    {
+        if (UserProperties is null || UserProperties.RootElement.ValueKind == JsonValueKind.Null)
+            return (true, string.Empty);
+        if (UserProperties.RootElement.ValueKind != JsonValueKind.Object)
+            return (false, "UserProperties must be an object.");
+        if (UserProperties.RootElement.GetRawText().Length > 16 * 1024)
+            return (false, "UserProperties must be less than or equal to 16384 bytes.");
+        if (UserProperties.RootElement.EnumerateObject().Count() > 25)
+            return (false, "UserProperties must contain no more than 25 properties.");
+        foreach (var property in UserProperties.RootElement.EnumerateObject())
+        {
+            if (!IsSafeIdentifier(property.Name, 40) || IsSensitiveKey(property.Name))
+                return (false, $"User property key '{property.Name}' is not allowed.");
+            if (property.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False))
+                return (false, $"User property '{property.Name}' must be a primitive value.");
+            if (property.Value.ValueKind == JsonValueKind.String && property.Value.GetString()?.Length > 100)
+                return (false, $"User property '{property.Name}' is too long.");
+        }
         return (true, string.Empty);
     }
 

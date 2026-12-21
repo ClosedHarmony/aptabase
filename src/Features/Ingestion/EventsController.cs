@@ -13,19 +13,23 @@ public class EventsController : Controller
     private readonly ILogger _logger;
     private readonly IEventBuffer _buffer;
     private readonly GeoIPClient _geoIP;
+    private readonly IEventDeduplicator _deduplicator;
 
     public EventsController(IEventBuffer buffer,
                             GeoIPClient geoIP,
+                            IEventDeduplicator deduplicator,
                             ILogger<EventsController> logger)
     {
         _buffer = buffer ?? throw new ArgumentNullException(nameof(buffer));
         _geoIP = geoIP ?? throw new ArgumentNullException(nameof(geoIP));
+        _deduplicator = deduplicator ?? throw new ArgumentNullException(nameof(deduplicator));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     [HttpPost("/api/v0/event")]
     [EnableCors("AllowAny")]
     [EnableRateLimiting("EventIngestion")]
+    [RequestSizeLimit(1024 * 1024)]
     [ResolveAppKey]
     public IActionResult Single(
         [FromHeader(Name = "App-Key")] string? appKey,
@@ -43,6 +47,8 @@ public class EventsController : Controller
         }
 
         var app = ResolveAppKeyAttribute.GetApp(HttpContext);
+        if (!_deduplicator.TryReserve(app.Id, body.EventId))
+            return Ok(new { });
 
         // We never expect the Web SDK to send the OS name, so it's safe to assume that if it's missing the event is coming from a browser
         var isWeb = string.IsNullOrEmpty(body.SystemProps.OSName);
@@ -67,7 +73,11 @@ public class EventsController : Controller
         var clientIp = HttpContext.ResolveClientIpAddress();
         var location = _geoIP.GetClientLocation(HttpContext);
         var trackingEvent = NewTrackingEvent(app.Id, location.CountryCode, location.RegionName, clientIp, userAgent ?? "", body);
-        _buffer.Add(ref trackingEvent);
+        if (!_buffer.Add(ref trackingEvent))
+        {
+            _deduplicator.Release(app.Id, body.EventId);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Event buffer is full.");
+        }
 
         return Ok(new { });
     }
@@ -82,6 +92,7 @@ public class EventsController : Controller
     [HttpPost("/api/v0/events")]
     [EnableCors("AllowAny")]
     [EnableRateLimiting("EventIngestion")]
+    [RequestSizeLimit(1024 * 1024)]
     [ResolveAppKey]
     public IActionResult Multiple(
         [FromHeader(Name = "App-Key")] string? appKey,
@@ -105,12 +116,19 @@ public class EventsController : Controller
             return Ok(new { });
 
         var app = ResolveAppKeyAttribute.GetApp(HttpContext);
+        validEvents = validEvents.Where(e => _deduplicator.TryReserve(app.Id, e.EventId)).ToArray();
 
         var clientIp = HttpContext.ResolveClientIpAddress();
         var location = _geoIP.GetClientLocation(HttpContext);
-        var trackingEvents = validEvents.Select(e => NewTrackingEvent(app.Id, location.CountryCode, location.RegionName, clientIp, userAgent ?? "", e));
+        var trackingEvents = validEvents.Select(e => NewTrackingEvent(app.Id, location.CountryCode, location.RegionName, clientIp, userAgent ?? "", e)).ToArray();
 
-        _buffer.AddRange(ref trackingEvents);
+        var accepted = _buffer.AddRange(ref trackingEvents);
+        if (accepted != validEvents.Length)
+        {
+            foreach (var rejected in validEvents.Skip(accepted))
+                _deduplicator.Release(app.Id, rejected.EventId);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Event buffer is full.");
+        }
 
         return Ok(new { });
     }
@@ -132,10 +150,18 @@ public class EventsController : Controller
             UserAgent = userAgent,
 
             AppId = appId,
+            EventId = body.EventId ?? "",
+            EventVersion = (ushort)body.EventVersion,
+            ReceivedAt = DateTime.UtcNow,
+            Source = body.Source ?? "legacy",
+            ConsentState = body.ConsentState ?? "unknown",
+            InstallationId = body.InstallationId ?? body.SystemProps.InstallationId ?? "",
+            AccountId = body.AccountId ?? "",
             EventName = body.EventName,
             Timestamp = body.Timestamp.ToUniversalTime(),
             SessionId = body.SessionId?.ToString() ?? "",
             OSName = body.SystemProps.OSName ?? "",
+            Platform = body.SystemProps.Platform ?? body.SystemProps.OSName ?? "",
             OSVersion = body.SystemProps.OSVersion ?? "",
             DeviceModel = body.SystemProps.DeviceModel ?? "",
             Locale = body.SystemProps.Locale ?? "",
@@ -148,6 +174,7 @@ public class EventsController : Controller
             RegionName = regionName,
             StringProps = stringProps.ToJsonString(),
             NumericProps = numericProps.ToJsonString(),
+            UserProperties = body.UserProperties?.RootElement.GetRawText() ?? "{}",
             IsDebug = body.SystemProps.IsDebug,
         };
     }

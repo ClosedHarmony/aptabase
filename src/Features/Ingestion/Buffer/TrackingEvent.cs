@@ -8,10 +8,18 @@ public readonly struct TrackingEvent
     public readonly string UserAgent { get; init; }
 
     public readonly string AppId { get; init; }
+    public readonly string EventId { get; init; }
+    public readonly ushort EventVersion { get; init; }
+    public readonly DateTime ReceivedAt { get; init; }
+    public readonly string Source { get; init; }
+    public readonly string ConsentState { get; init; }
+    public readonly string InstallationId { get; init; }
+    public readonly string AccountId { get; init; }
     public readonly DateTime Timestamp { get; init; }
     public readonly string EventName { get; init; }
     public readonly string SessionId { get; init; }
     public readonly string OSName { get; init; }
+    public readonly string Platform { get; init; }
     public readonly string OSVersion { get; init; }
     public readonly string DeviceModel { get; init; }
     public readonly string Locale { get; init; }
@@ -24,5 +32,6 @@ public readonly struct TrackingEvent
     public readonly string RegionName { get; init; }
     public readonly string StringProps { get; init; }
     public readonly string NumericProps { get; init; }
+    public readonly string UserProperties { get; init; }
     public readonly bool IsDebug { get; init; }
 }

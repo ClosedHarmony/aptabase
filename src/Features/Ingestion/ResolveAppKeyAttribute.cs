@@ -17,7 +17,7 @@ public class ResolveAppKeyAttribute : Attribute, IAsyncResourceFilter
         var httpContext = context.HttpContext;
 
         var appKey = httpContext.Request.Headers["App-Key"].ToString().ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(appKey))
+        if (string.IsNullOrWhiteSpace(appKey) || !IsPlausibleAppKey(appKey))
         {
             RecordRejection(httpContext, "missing_key", appKey);
             context.Result = MissingAppKey();
@@ -70,5 +70,15 @@ public class ResolveAppKeyAttribute : Attribute, IAsyncResourceFilter
     {
         var rejections = httpContext.RequestServices.GetRequiredService<IRejectionStats>();
         rejections.Record(reason, appKey, httpContext.ResolveClientIpAddress(), httpContext.Request.Headers.UserAgent);
+    }
+
+    private static bool IsPlausibleAppKey(string appKey)
+    {
+        var parts = appKey.Split('-');
+        return parts.Length == 3
+            && parts[0] == "A"
+            && parts[1] is "EU" or "US" or "DEV" or "SH"
+            && parts[2].Length is >= 3 and <= 20
+            && parts[2].All(char.IsDigit);
     }
 }

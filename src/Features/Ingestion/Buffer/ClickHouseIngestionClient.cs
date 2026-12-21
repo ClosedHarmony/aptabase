@@ -10,11 +10,19 @@ public class ClickHouseIngestionClient : IIngestionClient
 
     private readonly string[] COLUMNS = [
         "app_id",
+        "event_id",
+        "event_version",
+        "received_at",
+        "source",
+        "consent_state",
+        "installation_id",
+        "account_id",
         "timestamp",
         "event_name",
         "user_id",
         "session_id",
         "os_name",
+        "platform",
         "os_version",
         "device_model",
         "locale",
@@ -28,6 +36,7 @@ public class ClickHouseIngestionClient : IIngestionClient
         "city",
         "string_props",
         "numeric_props",
+        "user_properties",
         "ttl"
     ];
 
@@ -40,11 +49,19 @@ public class ClickHouseIngestionClient : IIngestionClient
     {
         return await _conn.ExecuteAsync($@"INSERT INTO events ({string.Join(",", COLUMNS)}) VALUES (@{string.Join(", @", COLUMNS)})", new {
             app_id = row.AppId,
+            event_id = row.EventId,
+            event_version = row.EventVersion,
+            received_at = row.ReceivedAt,
+            source = row.Source,
+            consent_state = row.ConsentState,
+            installation_id = row.InstallationId,
+            account_id = row.AccountId,
             timestamp = row.Timestamp,
             event_name = row.EventName,
             user_id = row.UserId,
             session_id = row.SessionId,
             os_name = row.OSName,
+            platform = row.Platform,
             os_version = row.OSVersion,
             device_model = row.DeviceModel,
             locale = row.Locale,
@@ -58,6 +75,7 @@ public class ClickHouseIngestionClient : IIngestionClient
             city = row.City,
             string_props = row.StringProps,
             numeric_props = row.NumericProps,
+            user_properties = row.UserProperties,
             ttl = row.TTL,
         });
     }
@@ -73,11 +91,19 @@ public class ClickHouseIngestionClient : IIngestionClient
 
         var values = rows.Select(row => new object[] { 
             row.AppId,
+            row.EventId,
+            row.EventVersion,
+            row.ReceivedAt,
+            row.Source,
+            row.ConsentState,
+            row.InstallationId,
+            row.AccountId,
             row.Timestamp,
             row.EventName,
             row.UserId,
             row.SessionId,
             row.OSName,
+            row.Platform,
             row.OSVersion,
             row.DeviceModel,
             row.Locale,
@@ -91,6 +117,7 @@ public class ClickHouseIngestionClient : IIngestionClient
             row.City,
             row.StringProps,
             row.NumericProps,
+            row.UserProperties,
             row.TTL,
         });
         await bulkCopy.InitAsync();

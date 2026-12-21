@@ -32,6 +32,20 @@
 
 # How to get started?
 
+## Event ingestion contract
+
+The compatible ingestion endpoints are `/api/v0/event` and `/api/v0/events`.
+The current envelope accepts the legacy fields and optional `eventId`,
+`eventVersion`, `source`, `consentState`, `installationId`, `accountId`, and
+`systemProps.platform` fields. The server adds `received_at` and suppresses a
+duplicate event ID for the same app for a bounded period.
+
+Client App-Keys are public identifiers. They are not authentication secrets.
+Ingestion validates the payload on the server, applies body, property, JSON
+depth, rate, and buffer limits, rejects sensitive property names, and bounds
+unknown-key and duplicate caches. Events that need a trusted source must be
+created by a server-side integration instead of relying on a client App-Key.
+
 ## ☁️ Managed Cloud
 
 The easiest and quickest way to get started. A fully managed service by the creators of Aptabase to help you get started in minutes. Forget about managing software updates and patches; we do it all for you!

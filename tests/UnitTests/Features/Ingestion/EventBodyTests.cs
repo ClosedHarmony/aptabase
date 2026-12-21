@@ -67,4 +67,54 @@ public class EventBodyTests
         stringProps["type"]!.GetValue<string>().Should().Be("ERROR");
         stringProps["value"]!.GetValue<string>().Should().Be("123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567...");
     }
+
+    [Fact]
+    public void IsValid_should_reject_sensitive_properties()
+    {
+        var body = new EventBody
+        {
+            EventName = "login",
+            Timestamp = DateTime.UtcNow,
+            SessionId = "session",
+            SystemProps = new SystemProperties { SdkVersion = "sdk" },
+            Props = JsonDocument.Parse("{\"email\":\"private@example.test\"}"),
+        };
+
+        body.IsValid(new LoggerFactory().CreateLogger<EventBody>()).Item1.Should().BeFalse();
+    }
+
+    [Fact]
+    public void IsValid_should_accept_the_new_event_envelope()
+    {
+        var body = new EventBody
+        {
+            EventId = "event-1",
+            EventVersion = 1,
+            Source = "manual",
+            ConsentState = "granted",
+            InstallationId = "installation-1",
+            AccountId = "account-1",
+            EventName = "course_view",
+            Timestamp = DateTime.UtcNow,
+            SessionId = "session-1",
+            SystemProps = new SystemProperties { SdkVersion = "sdk", Platform = "android" },
+        };
+
+        body.IsValid(new LoggerFactory().CreateLogger<EventBody>()).Item1.Should().BeTrue();
+    }
+
+    [Fact]
+    public void IsValid_should_reject_sensitive_user_properties()
+    {
+        var body = new EventBody
+        {
+            EventName = "course_view",
+            Timestamp = DateTime.UtcNow,
+            SessionId = "session",
+            SystemProps = new SystemProperties { SdkVersion = "sdk" },
+            UserProperties = JsonDocument.Parse("{\"email\":\"private@example.test\"}"),
+        };
+
+        body.IsValid(new LoggerFactory().CreateLogger<EventBody>()).Item1.Should().BeFalse();
+    }
 }

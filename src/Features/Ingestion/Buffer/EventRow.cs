@@ -10,11 +10,19 @@ public readonly struct EventRow
     public static readonly TimeSpan ReleaseTTL = TimeSpan.FromDays(5 * 365);
 
     public readonly string AppId;
+    public readonly string EventId;
+    public readonly ushort EventVersion;
+    public readonly DateTime ReceivedAt;
+    public readonly string Source;
+    public readonly string ConsentState;
+    public readonly string InstallationId;
+    public readonly string AccountId;
     public readonly DateTime Timestamp;
     public readonly string EventName;
     public readonly string UserId;
     public readonly string SessionId;
     public readonly string OSName;
+    public readonly string Platform;
     public readonly string OSVersion;
     public readonly string DeviceModel;
     public readonly string Locale;
@@ -28,6 +36,7 @@ public readonly struct EventRow
     public readonly string City;
     public readonly string StringProps;
     public readonly string NumericProps;
+    public readonly string UserProperties;
     public readonly DateTime TTL;
 
     public EventRow(ref TrackingEvent e, string userId)
@@ -35,11 +44,19 @@ public readonly struct EventRow
         var ttl = e.IsDebug ? DebugTTL : ReleaseTTL;
 
         AppId = e.IsDebug ? $"{e.AppId}_DEBUG" : e.AppId;
+        EventId = e.EventId;
+        EventVersion = e.EventVersion;
+        ReceivedAt = e.ReceivedAt;
+        Source = e.Source;
+        ConsentState = e.ConsentState;
+        InstallationId = e.InstallationId;
+        AccountId = e.AccountId;
         Timestamp = e.Timestamp;
         EventName = e.EventName;
         UserId = userId;
         SessionId = e.SessionId;
         OSName = e.OSName;
+        Platform = e.Platform;
         OSVersion = e.OSVersion;
         DeviceModel = e.DeviceModel;
         Locale = e.Locale;
@@ -53,6 +70,7 @@ public readonly struct EventRow
         City = "";
         StringProps = e.StringProps;
         NumericProps = e.NumericProps;
+        UserProperties = e.UserProperties;
         TTL = e.Timestamp.Add(ttl);
     }
 
@@ -60,11 +78,19 @@ public readonly struct EventRow
     {
         writer.Write("{");
         WriteProperty(writer, "appId", AppId);
+        WriteProperty(writer, "eventId", EventId);
+        WriteProperty(writer, "eventVersion", EventVersion.ToString());
+        WriteProperty(writer, "receivedAt", ReceivedAt.ToString("o"));
+        WriteProperty(writer, "source", Source);
+        WriteProperty(writer, "consentState", ConsentState);
+        WriteProperty(writer, "installationId", InstallationId);
+        WriteProperty(writer, "accountId", AccountId);
         WriteProperty(writer, "timestamp", Timestamp.ToString("o"));
         WriteProperty(writer, "eventName", EventName);
         WriteProperty(writer, "userId", UserId);
         WriteProperty(writer, "sessionId", SessionId);
         WriteProperty(writer, "osName", OSName);
+        WriteProperty(writer, "platform", Platform);
         WriteProperty(writer, "osVersion", OSVersion);
         WriteProperty(writer, "deviceModel", DeviceModel);
         WriteProperty(writer, "locale", Locale);
@@ -78,6 +104,7 @@ public readonly struct EventRow
         WriteProperty(writer, "city", "");
         WriteProperty(writer, "stringProps", StringProps);
         WriteProperty(writer, "numericProps", NumericProps);
+        WriteProperty(writer, "userProperties", UserProperties);
         WriteProperty(writer, "ttl", TTL.ToString("o"), true);
         writer.Write("}");
     }

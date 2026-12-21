@@ -32,7 +32,7 @@ public interface IIngestionCache
 
 public class IngestionCache : IIngestionCache
 {
-    private readonly IMemoryCache _cache;
+    private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 10_000 });
     private readonly IAppQueries _appQueries;
 
     private readonly TimeSpan SuccessCacheDuration = TimeSpan.FromMinutes(30);
@@ -42,9 +42,8 @@ public class IngestionCache : IIngestionCache
     // at once. Concurrent misses for the same key share one lookup instead of each opening a Postgres connection.
     private readonly ConcurrentDictionary<string, SharedLookup> _lookups = new();
 
-    public IngestionCache(IMemoryCache cache, IAppQueries appQueries)
+    public IngestionCache(IAppQueries appQueries)
     {
-        _cache = cache ?? throw new ArgumentNullException(nameof(cache));
         _appQueries = appQueries ?? throw new ArgumentNullException(nameof(appQueries));
     }
 
@@ -89,7 +88,11 @@ public class IngestionCache : IIngestionCache
             var app = await _appQueries.GetActiveAppByAppKey(appKey, cancellationToken);
             if (app is null)
             {
-                _cache.Set(cacheKey, CachedApplication.Empty, FailureCacheDuration);
+                _cache.Set(cacheKey, CachedApplication.Empty, new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = FailureCacheDuration,
+                    Size = 1,
+                });
                 return CachedApplication.Empty;
             }
 
@@ -97,7 +100,11 @@ public class IngestionCache : IIngestionCache
                 await _appQueries.MaskAsOnboarded(app.Id, cancellationToken);
             
             cachedApp = new CachedApplication(app);
-            _cache.Set(cacheKey, cachedApp, SuccessCacheDuration);
+            _cache.Set(cacheKey, cachedApp, new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = SuccessCacheDuration,
+                Size = 1,
+            });
             return cachedApp;
         }
         finally
