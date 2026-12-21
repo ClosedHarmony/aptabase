@@ -119,6 +119,11 @@ public class AuthService : IAuthService
             new("id", user.Id),
             new("name", user.Name),
             new("email", user.Email),
+            // Email magic-link accounts are the legacy local-auth path. OIDC
+            // accounts receive their role from the provider in OAuthExtensions.
+            // Keeping this explicit preserves the existing writable behavior
+            // while the production deployment disables email login.
+            new("aptabase_role", "superadmin"),
         };
 
         var claimsIdentity = new ClaimsIdentity(
