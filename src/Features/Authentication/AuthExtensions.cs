@@ -27,5 +27,5 @@ public static class AuthExtensions
     }
 
     public static bool HasAptabaseWriteAccess(this HttpContext context)
-        => string.Equals(context.User.FindFirst("aptabase_role")?.Value, "superadmin", StringComparison.OrdinalIgnoreCase);
+        => context.User.FindFirst("aptabase_role")?.Value is "superadmin" or "legacy";
 }

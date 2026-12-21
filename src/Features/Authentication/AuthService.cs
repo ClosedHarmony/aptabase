@@ -123,7 +123,7 @@ public class AuthService : IAuthService
             // accounts receive their role from the provider in OAuthExtensions.
             // Keeping this explicit preserves the existing writable behavior
             // while the production deployment disables email login.
-            new("aptabase_role", "superadmin"),
+            new("aptabase_role", "legacy"),
         };
 
         var claimsIdentity = new ClaimsIdentity(
