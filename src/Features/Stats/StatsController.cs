@@ -1,5 +1,6 @@
 using Aptabase.Features.Authentication;
 using Aptabase.Features.GeoIP;
+using Aptabase.Features.Ingestion;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -207,6 +208,12 @@ public class StatsController : Controller
     {
         _geodb = geodb ?? throw new ArgumentNullException(nameof(geodb));
         _queryClient = queryClient ?? throw new ArgumentNullException(nameof(queryClient));
+    }
+
+    [HttpGet("/api/_stats/recommended-events")]
+    public IActionResult RecommendedEvents()
+    {
+        return Ok(RecommendedEventCatalog.All);
     }
 
     [HttpGet("/api/_stats/top-countries")]
