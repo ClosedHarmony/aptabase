@@ -40,10 +40,33 @@ with the existing build-mode selector.
 | Lifecycle collection | Partial, platform lifecycle coverage remains to be expanded |
 | Recommended event vocabulary | Supported in server catalog |
 | DebugView | Supported through existing live session queries |
-| Audiences | Planned |
+| Audiences | Initial server-side definition and member query supported |
 | Conversions, funnels, retention | Planned |
 | Attribution | Planned |
 | Revenue and LTV | Planned |
 | Export integration | Existing export path, product analytics export extensions planned |
 | Remote Config and A/B Testing | Planned |
 | Push-touch linkage | Planned |
+
+## Audiences
+
+Audience definitions are stored in the existing Postgres metadata database.
+Event matching reads the existing ClickHouse `events` table and uses the
+opaque account id, falling back to the anonymous installation id when an
+account id is absent. The API is:
+
+- `GET /api/_apps/{appId}/audiences`
+- `POST /api/_apps/{appId}/audiences`
+- `GET /api/_apps/{appId}/audiences/{audienceId}/members`
+- `DELETE /api/_apps/{appId}/audiences/{audienceId}`
+
+Creation requires app ownership. Reading members allows an owner, admin,
+superadmin, or existing app share. Conditions use `all`, `any`, and `none`
+groups for AND, OR, and NOT. Each group accepts at most ten leaves and at
+most one user-property leaf. Windows are bounded to 1 through 365 days and
+member responses are capped at 1,000 users. Each member includes its first
+matching event time, last seen time, event count, and session count.
+
+The migration is `0021_ProductAudiences`. Rolling back removes only audience
+definitions and leaves event data intact. Existing event ingestion and
+dashboard queries continue to work without this table.
