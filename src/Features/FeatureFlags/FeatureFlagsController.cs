@@ -25,6 +25,10 @@ public class UpdateFeatureFlagRequestBody
     [Required]
     [StringLength(50, MinimumLength = 2)]
     public string Environment { get; set; } = "";
+
+    // Empty applies to every caller. A set value applies only to active members of that audience.
+    [StringLength(128)]
+    public string? AudienceId { get; set; }
 }
 
 [ApiController, IsAuthenticated]
@@ -53,7 +57,7 @@ public class FeatureFlagsController : Controller
         }
 
         var flags = await _db.Connection.QueryAsync<FeatureFlag>(@"
-            SELECT f.id, f.app_id, f.key, f.value, f.environment, f.conditions
+            SELECT f.id, f.app_id, f.key, f.value, f.environment, f.conditions, f.audience_id
             FROM feature_flags f
             WHERE f.app_id = @appId
             LIMIT 50",
@@ -77,6 +81,9 @@ public class FeatureFlagsController : Controller
             return NotFound();
         }
 
+        var audienceId = Target(body.AudienceId);
+        if (!await AudienceInApp(body.AppId, audienceId)) return UnknownAudience();
+
         var flag = new FeatureFlag
         {
             Id = NanoId.New(),
@@ -84,11 +91,12 @@ public class FeatureFlagsController : Controller
             Key = body.Key,
             Value = body.Value,
             Environment = body.Environment,
+            AudienceId = audienceId,
         };
 
         await _db.Connection.ExecuteAsync(@"
-            INSERT INTO feature_flags (id, app_id, key, value, environment, created_at, modified_at)
-            VALUES (@id, @appId, @key, @value, @environment, now(), now())",
+            INSERT INTO feature_flags (id, app_id, key, value, environment, conditions, audience_id, created_at, modified_at)
+            VALUES (@id, @appId, @key, @value, @environment, '{}', @audienceId, now(), now())",
             new
             {
                 id = flag.Id,
@@ -96,9 +104,10 @@ public class FeatureFlagsController : Controller
                 key = flag.Key,
                 value = flag.Value,
                 environment = flag.Environment,
+                audienceId = flag.AudienceId,
             });
 
-        return Ok(app);
+        return Ok(flag);
     }
 
     [HttpPut("/api/_flags/{flagId}")]
@@ -113,19 +122,17 @@ public class FeatureFlagsController : Controller
             return NotFound();
         }
 
+        var audienceId = Target(body.AudienceId);
+        if (!await AudienceInApp(flag.AppId!, audienceId)) return UnknownAudience();
+
         flag.Key = body.Key;
         flag.Value = body.Value;
         flag.Environment = body.Environment;
+        flag.AudienceId = audienceId;
 
         await _db.Connection.ExecuteAsync(
-            "UPDATE feature_flags SET Key = @key, Value = @value, Environment = @environment, WHERE id = @flagId",
-            new
-            {
-                flagId,
-                key = flag.Key,
-                value = flag.Value,
-                environment = flag.Environment,
-            });
+            "UPDATE feature_flags SET key = @Key, value = @Value, environment = @Environment, audience_id = @AudienceId, modified_at = now() WHERE id = @Id",
+            flag);
 
         return Ok(flag);
     }
@@ -151,11 +158,22 @@ public class FeatureFlagsController : Controller
 
         return NoContent();
     }
-    
+
+    private static string? Target(string? audienceId)
+        => string.IsNullOrWhiteSpace(audienceId) ? null : audienceId.Trim();
+
+    private async Task<bool> AudienceInApp(string appId, string? audienceId)
+        => audienceId == null || await _db.Connection.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT 1 FROM product_audiences WHERE id = @audienceId AND app_id = @appId)",
+            new { audienceId, appId });
+
+    private BadRequestObjectResult UnknownAudience()
+        => BadRequest(new { error = "audienceId", message = "The audience must belong to this app." });
+
     private Task<FeatureFlag?> GetOwnedFeatureFlagAsync(string flagId, string userId)
     {
         return _db.Connection.QueryFirstOrDefaultAsync<FeatureFlag>(@"
-            SELECT f.id, f.app_id, f.key, f.value, f.environment, f.conditions
+            SELECT f.id, f.app_id, f.key, f.value, f.environment, f.conditions, f.audience_id
             FROM feature_flags f
             JOIN apps a
             ON f.app_id = a.id

@@ -25,6 +25,49 @@ Deploy with the existing Postgres migrations through 0023 and the product
 report ClickHouse query. This page adds no migrations, environment variables
 or API routes. Rolling back the web image preserves definitions and snapshots.
 
+## Remote config by audience
+
+Feature flags are the remote config values. Owners create them with
+`POST /api/_flags` (`appId`, `key`, `value`, `environment`, optional
+`audienceId`), list them with `GET /api/_flags/{appId}`,
+change them with `PUT /api/_flags/{flagId}` and remove them with
+`DELETE /api/_flags/{flagId}`. `audienceId` must name an audience of the same
+app. `environment` is required and stored; delivery does not filter by it.
+There is no dashboard page for flags yet; use the API.
+
+Clients call `POST /api/v0/feature-flags` with the `App-Key` header and a JSON
+body holding `installationId` and, when signed in, `accountId`. The response is
+a list of `key` and `value` pairs and is never cached. `GET` on the same route
+and `/api/v0/feature-flags/{key}` accept the same body for clients that can
+send one; a request without a body receives only values without an audience.
+Browsers must use `POST` because the CORS policy allows only `POST`.
+
+- A value without an audience applies to every caller.
+- A value with an audience applies only to active members of the audience's
+  latest snapshot. Membership is keyed by the account when `accountId` is
+  present, otherwise by the installation, as in events.
+- For one key an audience value replaces the default. When several audiences
+  apply, the most recently modified value wins.
+- At most 50 keys are returned per app. Values are strings of at most 4,000
+  characters.
+- Identifiers must be opaque. Values that look like email addresses, phone
+  numbers or credentials return 400.
+- Requests are limited to 10 per second per address.
+
+The App-Key is public, so anyone holding it can ask which values apply to an
+identity they name. Never put secrets in flag values. The response reveals only
+the values that apply to that identity.
+
+Migration `0024` adds a nullable `audience_id` to `feature_flags` with a
+cascading foreign key. Deleting an audience deletes its values, so a value meant
+for a few never falls back to everyone. Flags without an audience behave as
+before, which leaves the capability off until an audience is assigned. There are
+no new environment variables.
+
+To roll back, first set `audienceId` to null on or delete every targeted flag.
+An image without audience support returns every row, including audience values,
+to every caller. Migration `0024` down removes the foreign key and the column.
+
 ## Ingestion recovery
 
 Both v0 endpoints acknowledge admission to a volatile 10,000-event queue.

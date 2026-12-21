@@ -218,7 +218,7 @@ public class EventBody
             return (false, "EventId is not valid.");
         if (!string.IsNullOrEmpty(InstallationId) && !IsSafeIdentifier(InstallationId, 128))
             return (false, "InstallationId is not valid.");
-        if (!string.IsNullOrEmpty(AccountId) && (!IsSafeIdentifier(AccountId, 128) || PrivateValue.IsMatch(AccountId)))
+        if (!string.IsNullOrEmpty(AccountId) && !IsValidIdentity(AccountId))
             return (false, "AccountId is not valid.");
         // Only the original v0 payload may use display labels such as "Button Clicked".
         // Service requests always require an event ID, even without a version.
@@ -242,6 +242,10 @@ public class EventBody
 
     private static bool IsSafeIdentifier(string value, int maxLength)
         => value.Length <= maxLength && value.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' or ':');
+
+    // An identity accepted on events and flag requests is opaque and never looks private.
+    internal static bool IsValidIdentity(string value)
+        => IsSafeIdentifier(value, 128) && !PrivateValue.IsMatch(value);
 
     private static readonly Regex PrivateValue = new(
         @"@|(?:^|[^a-z0-9-])(?:(?:\+?86[ -]?)?1[3-9][0-9][ -]?[0-9]{4}[ -]?[0-9]{4}|20[0-9]{9,11}|\+[1-9][0-9]{7,14})(?:$|[^a-z0-9])|\bbearer\s+|\beyJ[\w-]+\.[\w-]+\.[\w-]+|(?:token|cookie|sessionid|password|authorization|学号|用户名)\s*[:=：]",
