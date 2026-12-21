@@ -64,9 +64,11 @@ for a few never falls back to everyone. Flags without an audience behave as
 before, which leaves the capability off until an audience is assigned. There are
 no new environment variables.
 
-To roll back, first set `audienceId` to null on or delete every targeted flag.
-An image without audience support returns every row, including audience values,
-to every caller. Migration `0024` down removes the foreign key and the column.
+Before rolling back the image or running migration `0024` down, back up and
+delete all targeted rows. Check that `SELECT count(*) FROM feature_flags WHERE
+audience_id IS NOT NULL` returns zero. Clearing `audienceId` would publish the
+override to everyone. Older images ignore targeting, and the down migration
+removes the foreign key and the column.
 
 ## Ingestion recovery
 
