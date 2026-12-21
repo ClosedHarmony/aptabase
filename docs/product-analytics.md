@@ -75,12 +75,16 @@ definitions and leaves event data intact. Existing event ingestion and
 dashboard queries continue to work without this table.
 
 Migration `0023_AudienceMemberSnapshots` adds persisted member state. Refresh
-uses the live ClickHouse match, preserves `EnteredAt` for continuing members,
-sets `ExitedAt` when a member is absent from a complete refresh, and clears the
-exit time when that identity re-enters. A refresh capped at 1,000 members does
-not mark missing members as exited, which avoids false exits from a truncated
-scan. Members are returned from Postgres and can include inactive members with
-`includeExited=true`. Rolling back `0023` removes snapshots while retaining
+serializes updates per audience. Entry and exit are UTC observation times at
+refresh. Continuing members keep their entry time. Re-entry starts a new period
+and clears the previous exit. `lastSeen` comes from events. Conditions match
+across the window, including historical user property values. The `any` group
+accepts either a matching event or property. Above 1,000 active matches refresh
+returns HTTP 409 and leaves the previous complete snapshot intact. Narrow the
+window or conditions before retrying. GET returns up to 1,000 members ordered by
+entry and identity. `count` includes all matching snapshot rows, including
+inactive rows when `includeExited=true`. Deletion removes the snapshot in the
+same transaction. Rolling back `0023` removes snapshots while retaining
 audience definitions and event data.
 
 ## Conversions, funnels, and retention

@@ -1,6 +1,5 @@
 WITH if(account_id != '', account_id, installation_id) AS UserId
 SELECT UserId,
-       min(timestamp) AS EnteredAt,
        max(timestamp) AS LastSeen,
        toUInt64(count()) AS Events,
        toUInt64(uniqExact(session_id)) AS Sessions
@@ -9,13 +8,10 @@ PREWHERE app_id = '{{app_id}}'
   AND timestamp >= now() - INTERVAL {{window_days}} DAY
 WHERE UserId != ''
 GROUP BY UserId
-HAVING 1 = 1
-{% if all_event_names %}  AND uniqExactIf(event_name, event_name IN ('{{all_event_names}}')) = {{all_event_count}}
-{% endif %}{% if any_event_names %}  AND uniqExactIf(event_name, event_name IN ('{{any_event_names}}')) > 0
-{% endif %}{% if none_event_names %}  AND uniqExactIf(event_name, event_name IN ('{{none_event_names}}')) = 0
-{% endif %}{% if all_property_key %}  AND max(JSONExtractString(user_properties, '{{all_property_key}}') = '{{all_property_value}}') = 1
-{% endif %}{% if any_property_key %}  AND max(JSONExtractString(user_properties, '{{any_property_key}}') = '{{any_property_value}}') = 1
-{% endif %}{% if none_property_key %}  AND max(JSONExtractString(user_properties, '{{none_property_key}}') = '{{none_property_value}}') = 0
-{% endif %}
-ORDER BY EnteredAt ASC
-LIMIT 1000
+HAVING uniqExactIf(event_name, event_name IN ('{{all_event_names}}')) = {{all_event_count}}
+   AND ('{{all_property_key}}' = '' OR countIf(JSONHas(user_properties, '{{all_property_key}}') AND JSONExtractString(user_properties, '{{all_property_key}}') = '{{all_property_value}}') > 0)
+   AND ({{any_count}} = 0 OR countIf(event_name IN ('{{any_event_names}}')) > 0
+        OR ('{{any_property_key}}' != '' AND countIf(JSONHas(user_properties, '{{any_property_key}}') AND JSONExtractString(user_properties, '{{any_property_key}}') = '{{any_property_value}}') > 0))
+   AND countIf(event_name IN ('{{none_event_names}}')) = 0
+   AND ('{{none_property_key}}' = '' OR countIf(JSONHas(user_properties, '{{none_property_key}}') AND JSONExtractString(user_properties, '{{none_property_key}}') = '{{none_property_value}}') = 0)
+LIMIT {{limit}}

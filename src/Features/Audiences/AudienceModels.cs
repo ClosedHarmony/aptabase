@@ -50,7 +50,7 @@ public sealed class ProductAudience
     public DateTime UpdatedAt { get; set; }
 }
 
-public sealed class AudienceMember
+public class AudienceMember
 {
     public string UserId { get; set; } = "";
     public DateTime EnteredAt { get; set; }
@@ -70,6 +70,8 @@ public static class AudienceConditionValidator
 
         foreach (var group in new[] { conditions.All, conditions.Any, conditions.None })
         {
+            if (group is null || group.Any(x => x is null))
+                return (false, "Condition groups and entries cannot be null.");
             if (group.Count > 10)
                 return (false, "Each condition group may contain at most 10 conditions.");
 
