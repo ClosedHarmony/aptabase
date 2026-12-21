@@ -150,7 +150,7 @@ public class EventsController : Controller
             UserAgent = userAgent,
 
             AppId = appId,
-            EventId = body.EventId ?? "",
+            EventId = string.IsNullOrWhiteSpace(body.EventId) ? Guid.NewGuid().ToString("N") : body.EventId,
             EventVersion = (ushort)body.EventVersion,
             ReceivedAt = DateTime.UtcNow,
             Source = body.Source ?? "legacy",

@@ -85,7 +85,7 @@ public class ClickHouseIngestionClient : IIngestionClient
         using var bulkCopy = new ClickHouseBulkCopy(_conn)
         {
             DestinationTableName = "events",
-            BatchSize = 1000,
+            BatchSize = EventBackgroundWritter.BatchSize,
             ColumnNames = COLUMNS,
         };
 

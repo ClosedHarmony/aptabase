@@ -5,14 +5,18 @@ public interface IEventBuffer
     bool Add(ref TrackingEvent @event);
     int AddRange(ref TrackingEvent[] events);
     int AddRange(ref IEnumerable<TrackingEvent> events);
-    TrackingEvent[] TakeAll();
+    int Count { get; }
+    TrackingEvent[] Peek(int limit);
+    void Complete(int count);
 }
 
 public class InMemoryEventBuffer : IEventBuffer
 {
     public const int Capacity = 10_000;
-    private List<TrackingEvent> _buffer = new();
-    private object _lock = new object();
+    private readonly List<TrackingEvent> _buffer = new();
+    private readonly object _lock = new();
+
+    public int Count { get { lock (_lock) return _buffer.Count; } }
 
     public bool Add(ref TrackingEvent @event)
     {
@@ -52,13 +56,15 @@ public class InMemoryEventBuffer : IEventBuffer
         }
     }
 
-    public TrackingEvent[] TakeAll()
+    public TrackingEvent[] Peek(int limit)
     {
         lock (_lock)
-        {
-            var items = _buffer.ToArray();
-            _buffer.Clear();
-            return items;
-        }
+            return _buffer.Take(limit).ToArray();
+    }
+
+    public void Complete(int count)
+    {
+        lock (_lock)
+            _buffer.RemoveRange(0, count);
     }
 }

@@ -1,75 +1,106 @@
-
-
-using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using Aptabase.Features.Privacy;
 
 namespace Aptabase.Features.Ingestion.Buffer;
 
-public class EventBackgroundWritter : BackgroundService
+public class EventBackgroundWritter(IEventBuffer buffer, IUserHasher hasher, IIngestionClient client,
+    ILogger<EventBackgroundWritter> logger, IEventDeduplicator deduplicator) : BackgroundService
 {
-    private readonly IEventBuffer _buffer;
-    private readonly IIngestionClient _client;
-    private readonly ILogger _logger;
-    private readonly IUserHasher _hasher;
-    private readonly Stopwatch _watch = new();
+    internal const int BatchSize = 1000;
+    private const int MaxAttempts = 5;
+    private static readonly Meter Meter = new("Aptabase.Ingestion");
+    private static readonly Counter<long> Retries = Meter.CreateCounter<long>("aptabase.ingestion.retries");
+    private static readonly Counter<long> Dropped = Meter.CreateCounter<long>("aptabase.ingestion.dropped");
+    private static readonly Counter<long> Recovered = Meter.CreateCounter<long>("aptabase.ingestion.recovered");
+    private readonly SemaphoreSlim _writer = new(1, 1);
+    private TrackingEvent[]? _pending;
+    private EventRow[]? _rows;
+    private int _failures;
 
-    public EventBackgroundWritter(IEventBuffer buffer, IUserHasher hasher, IIngestionClient client,  ILogger<EventBackgroundWritter> logger)
-    {
-        _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
-        _buffer = buffer ?? throw new ArgumentNullException(nameof(buffer));
-        _client = client ?? throw new ArgumentNullException(nameof(client));
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    }
+    public int Count() => buffer.Count;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("EventBackgroundWritter is starting.");
-
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                await FlushEvents();
-                await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
-            }
-            catch { }
-        }
-
-        // We need to wait a few seconds when cancellation is requested
-        // because some events may be added to the buffer after the cancellation
-        // After flushing we can safely exit
-        _logger.LogInformation("EventBackgroundWritter is stopping.");
-        await Task.Delay(TimeSpan.FromSeconds(2));
-        await FlushEvents();
-        _logger.LogInformation("EventBackgroundWritter stopped.");
-    }
-
-    public int Count() => _buffer.TakeAll().Length;
-    
-    public async Task FlushEvents()
-    {
-        var events = _buffer.TakeAll();
-        if (events.Length == 0) return;
-
         try
         {
-            _watch.Restart();
-
-            var rows = await Task.WhenAll(events.Select(ToEventRow));
-
-            await _client.BulkSendEventAsync(rows);
-            _watch.Stop();
-            _logger.LogInformation("Flushed {Count} events in {TimeMs}ms.", events.Length, _watch.ElapsedMilliseconds);
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                await FlushEvents(stoppingToken);
+                var seconds = _failures == 0 ? 10 : 1 << (_failures - 1);
+                await Task.Delay(TimeSpan.FromSeconds(seconds), stoppingToken);
+            }
         }
-        catch (Exception ex)
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+
+        using var drain = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        try
         {
-            _logger.LogError(ex, "Failed to send events. {Count} events were discarded.", events.Length);
+            do
+            {
+                await FlushEvents(drain.Token);
+                if (_failures > 0) await Task.Delay(TimeSpan.FromSeconds(1 << (_failures - 1)), drain.Token);
+            } while (Count() > 0);
+        }
+        catch (OperationCanceledException) when (drain.IsCancellationRequested) { }
+        var remaining = Count();
+        if (remaining > 0)
+        {
+            Dropped.Add(remaining, new KeyValuePair<string, object?>("reason", "shutdown"));
+            logger.LogError("Shutdown deadline reached with {Count} unconfirmed events", remaining);
         }
     }
 
-    private async Task<EventRow> ToEventRow(TrackingEvent e) 
+    public async Task FlushEvents(CancellationToken ct = default)
     {
-        var userId = await _hasher.CalculateHash(e.Timestamp, e.AppId, e.SessionId, e.ClientIpAddress, e.UserAgent);
+        await _writer.WaitAsync(ct);
+        try
+        {
+            // Bound a flush to its initial backlog. Producers may append while the head is in flight.
+            var remaining = buffer.Count;
+            while (remaining > 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                _pending ??= buffer.Peek(Math.Min(BatchSize, remaining));
+                try
+                {
+                    _rows ??= await Task.WhenAll(_pending.Select(ToEventRow));
+                    var written = await client.BulkSendEventAsync(_rows, ct);
+                    if (written != _pending.Length)
+                        throw new InvalidOperationException($"Only {written} of {_pending.Length} rows acknowledged");
+                    if (_failures > 0)
+                    {
+                        Recovered.Add(_pending.Length);
+                        logger.LogInformation("Recovered {Count} events after {Failures} failures", _pending.Length, _failures);
+                    }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception error)
+                {
+                    if (++_failures < MaxAttempts)
+                    {
+                        Retries.Add(1);
+                        logger.LogWarning("Write attempt {Attempt} failed ({ErrorType}), retaining {Count} events, queue depth {Depth}",
+                            _failures, error.GetType().Name, _pending.Length, buffer.Count);
+                        return;
+                    }
+                    foreach (var e in _pending) deduplicator.Release(e.AppId, e.EventId);
+                    Dropped.Add(_pending.Length, new KeyValuePair<string, object?>("reason", "exhausted"));
+                    logger.LogError("Dropping {Count} unconfirmed events after {Attempts} attempts ({ErrorType})",
+                        _pending.Length, _failures, error.GetType().Name);
+                }
+                remaining -= _pending.Length;
+                buffer.Complete(_pending.Length);
+                _pending = null;
+                _rows = null;
+                _failures = 0;
+            }
+        }
+        finally { _writer.Release(); }
+    }
+
+    private async Task<EventRow> ToEventRow(TrackingEvent e)
+    {
+        var userId = await hasher.CalculateHash(e.Timestamp, e.AppId, e.SessionId, e.ClientIpAddress, e.UserAgent);
         return new EventRow(ref e, userId);
     }
 }

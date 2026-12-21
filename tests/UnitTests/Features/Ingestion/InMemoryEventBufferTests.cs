@@ -17,7 +17,7 @@ public class InMemoryEventBufferTests
         buffer.AddRange(ref fullBatch).Should().Be(InMemoryEventBuffer.Capacity);
 
         buffer.Add(ref eventValue).Should().BeFalse();
-        buffer.TakeAll().Should().HaveCount(InMemoryEventBuffer.Capacity);
+        buffer.Count.Should().Be(InMemoryEventBuffer.Capacity);
     }
 
     [Fact]
@@ -30,6 +30,6 @@ public class InMemoryEventBufferTests
 
         buffer.AddRange(ref initial).Should().Be(InMemoryEventBuffer.Capacity - 1);
         buffer.AddRange(ref batch).Should().Be(1);
-        buffer.TakeAll().Should().HaveCount(InMemoryEventBuffer.Capacity);
+        buffer.Count.Should().Be(InMemoryEventBuffer.Capacity);
     }
 }

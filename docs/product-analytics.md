@@ -1,5 +1,31 @@
 # Product analytics capability contract
 
+## Ingestion recovery
+
+Both v0 endpoints acknowledge admission to a volatile 10,000-event queue.
+Admission failure returns 503. Keep the original IDs on retries. The writer
+retains the current block (up to 1,000 events) inside that limit until the
+database acknowledges the whole block. A failed attempt schedules another
+after 1, 2, 4 and 8 seconds. After five failures the block is discarded and
+its ID reservations released. Shutdown allows a 20-second cancellation budget
+for draining. A crash, exhausted retries or an interrupted drain can lose data.
+This queue does not provide durable or exactly-once delivery.
+
+`Aptabase.Ingestion` exposes .NET counters `aptabase.ingestion.retries`
+(scheduled retries), `aptabase.ingestion.recovered` (events) and
+`aptabase.ingestion.dropped` (unconfirmed events tagged with `reason=exhausted`
+or `shutdown`). Investigate any drop or sustained retry increase. Writer logs
+include counts, queue depth and exception type without event payloads.
+
+ClickHouse migration `0016-deduplicate-retried-blocks.sql` enables a 1,024-block
+deduplication window on the self-hosted MergeTree table. The writer reuses the
+same ordered rows after an ambiguous response. Legacy events receive a new ID
+on admission to distinguish otherwise identical occurrences. Duplicate legacy
+HTTP submissions without IDs cannot be recognized. To roll back, drain first,
+deploy the previous image and restore the previous table setting (default
+`ALTER TABLE events MODIFY SETTING non_replicated_deduplication_window = 0`).
+The migration runner reapplies SQL at startup. No event data is removed.
+
 ## Recommended events
 
 The server publishes the supported event vocabulary at
