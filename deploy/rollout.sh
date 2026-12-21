@@ -48,7 +48,7 @@ step=0
 calm=0; waited=0
 while [ $waited -lt 300 ]; do
   # The swarm rollout is named with its directory, so that this script, aptabase-rollout.sh, is not counted itself.
-  n=$( (pgrep -f 'docker (compose|stack) |docker service (update|create|rollback|scale|rm)|/rollout\.sh' || true) | grep -v -x -e "$" -e "$PPID" | wc -l)
+  n=$( (pgrep -f 'docker (compose|stack) |docker service (update|create|rollback|scale|rm)|/rollout\.sh' || true) | grep -v -x -e "$$" -e "$PPID" | wc -l)
   if [ "$n" = 0 ]; then calm=$((calm + 5)); else calm=0; fi
   [ $calm -ge 10 ] && break
   sleep 5; waited=$((waited + 5))
