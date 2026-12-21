@@ -191,6 +191,9 @@ public static class OAuthExtensions
         return builder.AddOpenIdConnect("oidc", o =>
         {
             o.Authority = env.OAuthOidcAuthority;
+            // Read the OIDC claim names as issued. The default inbound map
+            // renames sub to ClaimTypes.NameIdentifier before TicketReceived.
+            o.MapInboundClaims = false;
             o.ClientId = env.OAuthOidcClientId;
             o.ClientSecret = env.OAuthOidcClientSecret;
             o.ResponseType = "code";
@@ -217,14 +220,20 @@ public static class OAuthExtensions
                 },
                 OnTicketReceived = async context =>
                 {
-                    var principal = context.Principal ?? throw new Exception("OIDC returned no identity");
-                    var subject = principal.FindFirstValue("sub");
-                    var email = principal.FindFirstValue(ClaimTypes.Email) ?? principal.FindFirstValue("email");
-                    var role = principal.FindFirstValue(ClaimTypes.Role) ?? principal.FindFirstValue("role");
-                    if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(email))
-                        throw new Exception("OIDC identity must provide sub and email claims");
-                    if (role is not ("admin" or "superadmin"))
-                        throw new Exception("OIDC identity is not an Aptabase administrator");
+                    var principal = context.Principal;
+                    var subject = principal?.FindFirstValue("sub");
+                    var email = principal?.FindFirstValue("email");
+                    var role = principal?.FindFirstValue("role");
+                    if (principal is null || string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(email)
+                        || role is not ("admin" or "superadmin"))
+                    {
+                        var logger = context.HttpContext.RequestServices.GetRequiredService<ILogger<OpenIdConnectHandler>>();
+                        logger.LogWarning("OIDC sign-in rejected. Subject present {SubjectPresent}, email present {EmailPresent}, authorized role {RoleAllowed}",
+                            !string.IsNullOrWhiteSpace(subject), !string.IsNullOrWhiteSpace(email), role is "admin" or "superadmin");
+                        context.HandleResponse();
+                        context.Response.Redirect($"{env.SelfBaseUrl}/auth?error=oauth_failed");
+                        return;
+                    }
 
                     var name = principal.FindFirstValue(ClaimTypes.Name)
                         ?? principal.FindFirstValue("name")
@@ -232,8 +241,7 @@ public static class OAuthExtensions
                     var authService = context.HttpContext.RequestServices.GetRequiredService<IAuthService>();
                     var user = await authService.FindOrCreateAccountWithOAuthAsync(
                         name, email, "oidc", subject, context.HttpContext.RequestAborted);
-                    var identity = new ClaimsIdentity(context.Principal.Identity
-                        ?? throw new Exception("OIDC returned no identity"));
+                    var identity = new ClaimsIdentity(CookieAuthenticationDefaults.AuthenticationScheme);
                     identity.AddClaim(new Claim("id", user.Id.ToString()));
                     identity.AddClaim(new Claim("name", user.Name));
                     identity.AddClaim(new Claim("email", user.Email));

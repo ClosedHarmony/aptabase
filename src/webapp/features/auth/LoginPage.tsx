@@ -52,6 +52,13 @@ const RedirectErrorMessage = () => {
   if (!error) {
     return null;
   }
+  if (error === "oauth_failed") {
+    return (
+      <p role="alert" className="mx-auto text-center mb-10 text-destructive text-sm">
+        Sign-in failed. Try again or ask your administrator to check your access.
+      </p>
+    );
+  }
   const message =
     error === "expired"
       ? "This link has expired."
