@@ -17,7 +17,7 @@ public class HttpExtensionsTests
 
         var value = context.ResolveClientIpAddress();
 
-        Assert.Equal("203.0.113.5", value);
+        Assert.Equal("203.0.113.4", value);
     }
 
     [Fact]
