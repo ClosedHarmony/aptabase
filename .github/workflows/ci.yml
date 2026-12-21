@@ -1,5 +1,9 @@
 name: Aptabase CI
-on: push
+# By hand as well as on every push: a run started on main builds, tests and publishes, which is how
+# an image is published without a new commit.
+on:
+  push:
+  workflow_dispatch:
 
 permissions:
   packages: write
