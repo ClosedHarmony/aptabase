@@ -17,7 +17,7 @@ VERSION=${IMAGE##*:}
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
-val() { grep -E "^$1=" "$E" | head -n 1 | cut -d= -f2- | tr -d '"\r'; }
+val() { { grep -E -m 1 "^$1=" "$E" || true; } | cut -d= -f2- | tr -d '"\r'; }
 pin() { sed -i -E "s|^APTABASE_VERSION=.*$|APTABASE_VERSION=$1|" "$E"; }
 cid() { docker ps -q --filter 'name=^luotopia-aptabase$' | head -n 1; }
 up() { ( cd "$D" && docker compose up -d --no-deps --force-recreate --pull never aptabase 2>&1 | tail -n 2 | sed 's/^/    compose: /' ); }
@@ -48,7 +48,8 @@ step=0
 calm=0; waited=0
 while [ $waited -lt 300 ]; do
   # The swarm rollout is named with its directory, so that this script, aptabase-rollout.sh, is not counted itself.
-  n=$( (pgrep -f 'docker (compose|stack) |docker service (update|create|rollback|scale|rm)|/rollout\.sh' || true) | grep -v -x -e "$$" -e "$PPID" | wc -l)
+  # grep answers 1 when nothing is left to exclude; with pipefail that must not end the script.
+  n=$( { (pgrep -f 'docker (compose|stack) |docker service (update|create|rollback|scale|rm)|/rollout\.sh' || true) | grep -v -x -e "$$" -e "$PPID" || true; } | wc -l)
   if [ "$n" = 0 ]; then calm=$((calm + 5)); else calm=0; fi
   [ $calm -ge 10 ] && break
   sleep 5; waited=$((waited + 5))
