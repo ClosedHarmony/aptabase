@@ -70,6 +70,15 @@ to every caller. Migration `0024` down removes the foreign key and the column.
 
 ## Ingestion recovery
 
+ClickHouse migration `0017` uses Unix second zero for an unknown `received_at`.
+Parts written before `0009` can lack this column. ClickHouse evaluates its
+default on read, so the old `now()` could make historical rows appear newly
+received on every query. Filter on `toUnixTimestamp(received_at) > 0` for
+receipt latency and use `timestamp` for event-time reports. Previously stored
+values remain intact, including defaults already materialized by merges.
+Both writers supply server receipt time explicitly. Leave the new default in
+place on image rollback. Restoring `DEFAULT now()` reintroduces the drift.
+
 Both v0 endpoints acknowledge admission to a volatile 10,000-event queue.
 Admission failure returns 503. Keep the original IDs on retries. The writer
 retains the current block (up to 1,000 events) inside that limit until the
