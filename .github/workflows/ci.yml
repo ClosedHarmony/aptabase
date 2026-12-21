@@ -333,4 +333,3 @@ jobs:
       - name: Tinybird deploy (EU)
         run: tb --cloud --host "$TB_HOST" --token "$TB_TOKEN" deploy
         working-directory: etc/tinybird
-
