@@ -53,6 +53,10 @@ const router = createBrowserRouter([
         lazy: () => import("./features/analytics/DashboardPage"),
       },
       {
+        path: "/:id/reports",
+        lazy: () => import("./features/analytics/ProductReportsPage"),
+      },
+      {
         path: "/:id/live/:sessionId",
         lazy: () => import("./features/analytics/LiveSessionDetailsPage"),
       },

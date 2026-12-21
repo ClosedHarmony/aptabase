@@ -1,5 +1,30 @@
 # Product analytics capability contract
 
+## Dashboard reports
+
+Open **Product reports** from the release Dashboard (`/:id/reports`). The page
+uses the existing signed-in session and release data. Report filters are
+independent of the Dashboard filters. Dates cover whole UTC calendar days,
+including the selected end date. The API receives the next midnight as its
+exclusive end. The default covers 60 days including today, with a maximum of
+365 days and 100 output rows. Download JSON uses the same filters and limits.
+
+Retention uses the first active day in the range. The table hides counts for
+incomplete follow-up days. Conversion rates use all active identities in the
+group. Funnel rates compare consecutive steps. Choose Users or Sessions to
+set the identity used for those calculations.
+
+Owners can save a conversion or a funnel of 2–10 ordered events. Choose
+**Current audience** under Group by to create an audience with event and
+property conditions or refresh its membership. Saving a definition does not
+calculate membership. Refresh updates the shared snapshot used by all readers,
+including reports about past dates. If more than 1,000 identities match,
+the previous snapshot remains in place. Shared readers can view reports.
+
+Deploy with the existing Postgres migrations through 0023 and the product
+report ClickHouse query. This page adds no migrations, environment variables
+or API routes. Rolling back the web image preserves definitions and snapshots.
+
 ## Ingestion recovery
 
 Both v0 endpoints acknowledge admission to a volatile 10,000-event queue.

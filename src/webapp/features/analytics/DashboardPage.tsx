@@ -15,7 +15,7 @@ import { Application, useApps, useCurrentApp } from "@features/apps";
 import { IconShare } from "@tabler/icons-react";
 import { useAtomValue, useSetAtom } from "jotai/react";
 import { useMemo } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { dashboardWidgetsAtom, getDashboardWidgetsForAppAtom, SingleWidgetConfig } from "../../atoms/widgets-atoms";
 import { CurrentFilters } from "./CurrentFilters";
 import { AppShareInfo } from "./dashboard/AppShareInfo";
@@ -212,9 +212,14 @@ function AppDashboard({ app }: { app: Application }) {
       {buildMode === "debug" && <DebugModeBanner />}
       <div className="space-y-4">
         <QueryApiBanner app={app} />
-        <div className="flex justify-between items-center">
+        <div className="flex flex-wrap justify-between items-center gap-2">
           <PageHeading title="Dashboard" aside={aside()} onClick={resetFilters} />
-          <div className="flex items-end space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {buildMode === "release" && (
+              <Link className="text-sm font-medium hover:underline" to={`/${app.id}/reports`}>
+                Product reports
+              </Link>
+            )}
             <BuildModeSelector />
             <DateFilterContainer />
           </div>
