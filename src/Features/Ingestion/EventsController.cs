@@ -123,7 +123,7 @@ public class EventsController : Controller
         return Admit(app.Id, clientIp, trackingEvents);
     }
 
-    private static bool Reserved(string name) => name.StartsWith("luotopia_", StringComparison.OrdinalIgnoreCase);
+    private static bool Reserved(string name) => name.TrimStart().StartsWith("luotopia_", StringComparison.OrdinalIgnoreCase);
 
     [HttpPost("/api/v1/apps/{appId}/events")]
     [RequestSizeLimit(1024 * 1024)]
@@ -186,7 +186,7 @@ public class EventsController : Controller
             EventVersion = (ushort)body.EventVersion,
             ReceivedAt = DateTime.UtcNow,
             Source = body.Source is "automatic" or "manual" ? body.Source : "legacy",
-            ConsentState = body.ConsentState ?? "unknown",
+            ConsentState = string.IsNullOrEmpty(body.ConsentState) ? "unknown" : body.ConsentState,
             InstallationId = body.InstallationId ?? body.SystemProps.InstallationId ?? "",
             AccountId = body.AccountId ?? "",
             EventName = body.EventName,

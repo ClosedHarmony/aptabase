@@ -85,6 +85,23 @@ No OAuth database migration is needed.
 
 ## Recommended events
 
+New wire names must match `^[A-Za-z][A-Za-z0-9_.-]{0,59}$` exactly. Names
+are case sensitive. Use lower snake case for new catalog entries. This applies
+to every service event (which requires `eventId`) and to public events with
+an ID, positive version, source, consent state, account ID, installation ID
+or user properties at the top level. The SDK trims surrounding whitespace
+before sending. The server does not rename events.
+
+Original v0 requests without these fields (including version zero) retain
+display labels such as `Button Clicked` within the existing 60-character,
+nonblank, no-control-character limits. The reserved `luotopia_` prefix is
+checked case insensitively after leading whitespace, including for legacy
+labels. No legacy input gains service permissions. Invalid format yields 400
+for single and service requests. A public batch skips malformed names and
+keeps valid events. A valid reserved name rejects the entire public batch.
+No data migration is required. Reverting the image restores the previous
+name validation and leaves stored labels unchanged.
+
 The server publishes the supported event vocabulary at
 `GET /api/_stats/recommended-events`. The endpoint uses the same app access
 and rate limiting rules as the other statistics endpoints. Custom event names

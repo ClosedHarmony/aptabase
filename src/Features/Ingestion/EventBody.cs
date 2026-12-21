@@ -220,17 +220,25 @@ public class EventBody
             return (false, "InstallationId is not valid.");
         if (!string.IsNullOrEmpty(AccountId) && (!IsSafeIdentifier(AccountId, 128) || PrivateValue.IsMatch(AccountId)))
             return (false, "AccountId is not valid.");
-        Source = string.IsNullOrEmpty(Source) ? "legacy" : Source;
-        ConsentState = string.IsNullOrEmpty(ConsentState) ? "unknown" : ConsentState;
+        // Only the original v0 payload may use display labels such as "Button Clicked".
+        // Service requests always require an event ID, even without a version.
+        var legacy = EventVersion == 0 && string.IsNullOrEmpty(EventId)
+            && string.IsNullOrEmpty(Source) && string.IsNullOrEmpty(ConsentState)
+            && string.IsNullOrEmpty(AccountId) && string.IsNullOrEmpty(InstallationId)
+            && UserProperties is null;
+        if (!legacy && (string.IsNullOrEmpty(EventName) || !EventNamePattern.IsMatch(EventName)))
+            return (false, "Event names must start with an ASCII letter and contain only ASCII letters, digits, underscores, dots or hyphens.");
         if (string.IsNullOrWhiteSpace(EventName)
             || EventName.Length > 60
             || EventName.Any(char.IsControl)
-            || !IsSafeIdentifier(Source, 32)
-            || !IsSafeIdentifier(ConsentState, 32))
+            || !IsSafeIdentifier(Source ?? "", 32)
+            || !IsSafeIdentifier(ConsentState ?? "", 32))
             return (false, "Event metadata contains an invalid identifier.");
 
         return (true, string.Empty);
     }
+
+    private static readonly Regex EventNamePattern = new(@"\A[A-Za-z][A-Za-z0-9_.-]{0,59}\z");
 
     private static bool IsSafeIdentifier(string value, int maxLength)
         => value.Length <= maxLength && value.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' or ':');

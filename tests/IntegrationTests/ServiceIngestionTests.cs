@@ -13,6 +13,37 @@ namespace Aptabase.IntegrationTests;
 public class ServiceIngestionTests(IntegrationTestsFixture fixture)
 {
     [Fact]
+    public async Task PublicAndServiceNamesRespectTheEnvelopeAndBatchContracts()
+    {
+        var app = await fixture.UserA.CreateApp(Guid.NewGuid().ToString());
+        var client = new IngestionClient(fixture.CreateClient(), app.AppKey);
+        var (id, secret) = await OAuthTestClient.CreateServiceClient(fixture.UserA, app.Id, "events:write");
+        var tokens = await new OAuthTestClient(fixture.CreateClient()).ClientCredentials(id, secret);
+        using var service = fixture.CreateClient();
+        service.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+        var url = $"/api/v1/apps/{app.Id}/events";
+        var legacy = new { eventName = "Button Clicked", sessionId = "s", timestamp = DateTime.UtcNow, systemProps = new { sdkVersion = "test" } };
+        var valid = new { eventName = "A.b-0_" + new string('x', 54), eventId = "ok", legacy.sessionId, legacy.timestamp, legacy.systemProps };
+        Task<HttpStatusCode> Single(object value) => client.PostRaw("/api/v0/event", JsonSerializer.Serialize(value));
+        Assert.Equal(HttpStatusCode.OK, await Single(legacy));
+        Assert.Equal(HttpStatusCode.BadRequest, await Single(legacy with { eventName = " Luotopia_reserved" }));
+        Assert.Equal(HttpStatusCode.BadRequest, await Single(new { legacy.eventName, legacy.sessionId, legacy.timestamp, legacy.systemProps, eventVersion = 1 }));
+        foreach (var name in new[] { legacy.eventName, "1start", "_start", "a/b", "课程", "end\n", valid.eventName + "x" })
+        {
+            var invalid = valid with { eventName = name, eventId = "bad" };
+            Assert.Equal(HttpStatusCode.BadRequest, await Single(invalid));
+            Assert.Equal(HttpStatusCode.BadRequest, (await service.PostAsJsonAsync(url, new[] { valid, invalid })).StatusCode);
+        }
+        var mixed = new[] { valid, valid with { eventName = "bad/name", eventId = "bad" } };
+        Assert.Equal(HttpStatusCode.OK, await client.PostRaw("/api/v0/events", JsonSerializer.Serialize(mixed)));
+        (await service.PostAsJsonAsync(url, new[] { valid with { eventName = "job_completed" } })).EnsureSuccessStatusCode();
+        await fixture.GetHostedService<EventBackgroundWritter>().FlushEvents();
+        var names = await fixture.GetService<ClickHouseConnection>().QueryAsync<string>(
+            $"SELECT event_name FROM events WHERE app_id = '{app.Id}' ORDER BY event_name");
+        Assert.Equal(new[] { valid.eventName, legacy.eventName, "job_completed" }, names);
+    }
+
+    [Fact]
     public async Task DeploymentSelectedServiceCanWriteReservedEvents()
     {
         var app = await fixture.UserA.CreateApp(Guid.NewGuid().ToString());
