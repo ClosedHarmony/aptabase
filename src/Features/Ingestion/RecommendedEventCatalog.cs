@@ -29,7 +29,7 @@ public static class RecommendedEventCatalog
             ["friend_link_share"] = Definition("friend_link_share", ["link_type", "method"]),
         };
 
-    public static IReadOnlyCollection<RecommendedEventDefinition> All => Definitions.Values;
+    public static IReadOnlyCollection<RecommendedEventDefinition> All => Definitions.Values.ToArray();
 
     public static bool TryGet(string eventName, out RecommendedEventDefinition definition)
         => Definitions.TryGetValue(eventName, out definition!);
