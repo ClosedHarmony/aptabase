@@ -161,21 +161,11 @@ public class ErrorsController : ControllerBase
         // Debug builds are stored under a suffixed app id, same as analytics events
         var queryAppId = ResolveAppId(appId, buildMode);
 
-        // Set default date range if not provided (last 7 days)
-        var end = endDate ?? DateTime.UtcNow;
-        var start = startDate ?? end.AddDays(-7);
-
-        // Validate limit
-        if (limit < 1 || limit > 100)
-        {
-            limit = 50;
-        }
-
-        // Validate offset
-        if (offset < 0)
-        {
-            offset = 0;
-        }
+        if (!AnalyticsWindow.Valid(startDate, endDate)) return BadRequest(AnalyticsWindow.Invalid);
+        var start = startDate!.Value;
+        var end = endDate!.Value;
+        if (limit is < 1 or > 100 || offset is < 0 or > 10000)
+            return BadRequest("limit must be 1–100 and offset must be 0–10000.");
 
         // Query errors
         var errors = await _errorQueryClient.GetErrorsAsync(
@@ -237,11 +227,8 @@ public class ErrorsController : ControllerBase
         // Debug builds are stored under a suffixed app id, same as analytics events
         var queryAppId = ResolveAppId(appId, buildMode);
 
-        // Set default date range if not provided (last 7 days)
-        var end = endDate ?? DateTime.UtcNow;
-        var start = startDate ?? end.AddDays(-7);
-
-        var types = await _errorQueryClient.GetErrorTypesAsync(queryAppId, start, end, cancellationToken);
+        if (!AnalyticsWindow.Valid(startDate, endDate)) return BadRequest(AnalyticsWindow.Invalid);
+        var types = await _errorQueryClient.GetErrorTypesAsync(queryAppId, startDate!.Value, endDate!.Value, cancellationToken);
 
         return Ok(types);
     }

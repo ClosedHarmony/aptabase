@@ -21,7 +21,6 @@ const options: Option[] = [
   { value: "180d", name: "Last 6 months" },
   { value: "365d", name: "Last 12 months" },
   { value: "divider-4", name: "Divider" },
-  { value: "all", name: "All time" },
   { value: "custom", name: "Custom" },
 ];
 
@@ -45,7 +44,7 @@ export function DateRangePicker() {
   const [period, setPeriod] = useAtom(periodAtom);
 
   return (
-    <Select value={period} onValueChange={setPeriod}>
+    <Select value={period === "all" ? "365d" : period} onValueChange={setPeriod}>
       <SelectTrigger className="w-36">
         <SelectValue />
       </SelectTrigger>

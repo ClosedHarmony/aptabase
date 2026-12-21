@@ -1,17 +1,19 @@
 SELECT session_id as Id,
-       min(min_timestamp) as StartedAt,
-       max(max_timestamp) - min(min_timestamp) as Duration,
-       countMerge(events_count) as EventsCount,
+       min(timestamp) as StartedAt,
+       max(timestamp) - min(timestamp) as Duration,
+       count() as EventsCount,
        any(app_version) as AppVersion,
        any(country_code) as CountryCode,
        any(region_name) as RegionName,
        any(os_name) as OsName,
        any(os_version) as OsVersion,
-       groupArrayMerge(events_name) as EventsName,
-       groupArrayMerge(events_timestamp) as EventsTimestamp,
-       groupArrayMerge(events_string_props) as EventsStringProps,
-       groupArrayMerge(events_numeric_props) as EventsNumericProps
-FROM sessions_live_v1
+       groupArray(1000)(event_name) as EventsName,
+       groupArray(1000)(timestamp) as EventsTimestamp,
+       groupArray(1000)(string_props) as EventsStringProps,
+       groupArray(1000)(numeric_props) as EventsNumericProps
+FROM events
 WHERE app_id = '{{app_id}}'
+AND timestamp BETWEEN now() - INTERVAL 365 DAY AND now()
 AND session_id = '{{session_id}}'
 GROUP BY session_id
+LIMIT 1

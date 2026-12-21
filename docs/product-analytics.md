@@ -1,5 +1,39 @@
 # Product analytics capability contract
 
+## Self-hosted ClickHouse query bounds
+
+The dashboard metrics, periodic and `top-*` endpoints under `/api/_stats/`
+require both `startDate` and `endDate` or one UTC `period` preset. For example,
+use `period=7d` or `startDate=2026-01-01&endDate=2026-01-31T23:59:59Z`.
+The error list, error types and `/api/_export/download` require both dates.
+Invalid, equal, reversed, incomplete and over-365-day ranges return HTTP 400.
+Dates must fit ClickHouse DateTime (unsigned Unix seconds). These legacy
+queries include both endpoints at second precision. Product reports retain
+their exclusive end. Previously saved dashboard `all` selections now display
+the last 365 days. REST and MCP reject `period=all` even on unlimited plans.
+OAuth stats without date arguments retain their explicit 24-hour server
+preset. Historical OAuth sessions require a range or preset. Plan limits and
+the seven-day OAuth hourly limit continue to apply.
+
+| Query | Time and maximum result |
+| --- | --- |
+| Metrics and periodic | One row per comparison interval and up to 8,761 hourly buckets including both endpoints |
+| Top dimensions and properties | 100 dimensions and 1,000 property combinations. OAuth breakdown defaults to 10 and accepts 1–100 |
+| Live sessions and geography | Last hour, 6 sessions and 1,000 regions |
+| Historical sessions | 10 sessions per page. Dashboard cursors paginate within the last 365 days. OAuth cursors stay within the requested range. Counts and duration reflect events inside the window |
+| Session details | Last 365 days, one session. `eventsCount` covers all matching events. Timeline arrays contain at most 1,000 events and may be incomplete |
+| Errors | 1–100 rows, default 50, offset 0–10,000. Count returns one row and types return up to 50. ID lookup covers the last 365 days and returns at most one row |
+| Audiences and product reports | 1–365 days. Membership checks read 1,001 identities to detect overflow above 1,000. Reports return at most 100 rows |
+| Raw CSV and Parquet | 1,000,000 events per download. The preflight reads up to 1,000,001 matches and returns HTTP 413 on overflow. Split large downloads by time. The download query independently caps rows. Concurrent ingestion can change the data between these reads |
+| Monthly usage | Current and preceding 59 months, up to 60 rows. Dashboard Debug displays 5 and OAuth displays 12 per mode |
+| Billing | Current month total, 7 months of history, or one month per notification job. The job refuses partial billing results above 100,000 apps |
+
+Limits bound returned rows and event time. They do not impose a universal
+byte or CPU budget on intermediate aggregates. No schema or configuration
+change is needed. Deploy the templates, API and dashboard together. Restore
+the previous image to roll back, which restores the former unbounded queries.
+Hosted Tinybird pipes have separate deployment and validation requirements.
+
 ## Dashboard reports
 
 Open **Product reports** from the release Dashboard (`/:id/reports`). The page

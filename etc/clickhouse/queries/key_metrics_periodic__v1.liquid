@@ -16,9 +16,7 @@ SELECT
 FROM events
 PREWHERE app_id = '{{app_id}}'
 WHERE 1 = 1
-{% if date_from and date_to %}
 AND timestamp BETWEEN '{{date_from}}' AND '{{date_to}}'
-{% endif %}
 {% if country_code %}
 AND country_code = '{{country_code}}'
 {% endif %}
@@ -51,3 +49,4 @@ toIntervalDay(1)
 {% else %}
 toIntervalMonth(1)
 {% endif %}
+LIMIT 8761

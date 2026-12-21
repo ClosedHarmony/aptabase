@@ -13,9 +13,7 @@ FROM (
         FROM events
         PREWHERE app_id = '{{app_id}}'
         WHERE 1 = 1
-        {% if date_from and date_to %}
         AND timestamp BETWEEN '{{date_from}}' AND '{{date_to}}'
-        {% endif %}
         {% if country_code %}
         AND country_code = '{{country_code}}'
         {% endif %}
@@ -34,4 +32,5 @@ FROM (
     ) LEFT ARRAY JOIN string_arr
 ) LEFT ARRAY JOIN numeric_arr
 GROUP BY StringKey, StringValue, NumericKey
-ORDER BY StringKey, Events DESC
+ORDER BY StringKey, Events DESC, StringValue, NumericKey
+LIMIT 1000

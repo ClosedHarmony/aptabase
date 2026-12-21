@@ -1,5 +1,6 @@
 using Aptabase.Features.Authentication;
 using Aptabase.Features.OAuth;
+using Aptabase.Features.Stats;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Aptabase.Features.QueryApi;
@@ -89,7 +90,7 @@ public class QueryApiUsageController : Controller
             used = quota.Used,
             remaining = quota.Remaining,
             resetsAt = quota.ResetsAt,
-            maxWindowDays = tier.MaxWindowDays,
+            maxWindowDays = tier.MaxWindowDays ?? AnalyticsWindow.MaxDays,
             apps = rows.Select(r => new { appId = r.AppId, appName = r.AppName, requests = r.Requests, rejected = r.Rejected }),
         });
     }

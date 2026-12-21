@@ -1,15 +1,15 @@
 SELECT session_id as Id,	
-       min(min_timestamp) as StartedAt,
-       max(max_timestamp) - min(min_timestamp) as Duration,
-       countMerge(events_count) as EventsCount,
+       min(timestamp) as StartedAt,
+       max(timestamp) - min(timestamp) as Duration,
+       count() as EventsCount,
        any(app_version) as AppVersion,
        any(country_code) as CountryCode,
        any(region_name) as RegionName,
        any(os_name) as OsName,
        any(os_version) as OsVersion
-FROM sessions_live_v1
+FROM events
 WHERE app_id = '{{app_id}}'
+AND timestamp BETWEEN now() - INTERVAL 1 HOUR AND now()
 GROUP BY session_id
-HAVING StartedAt >= now() - INTERVAL 1 HOUR
 ORDER BY Duration DESC
 LIMIT 6

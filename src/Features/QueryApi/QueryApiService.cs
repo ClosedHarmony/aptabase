@@ -221,7 +221,8 @@ public class QueryApiService : IQueryApiService
             var beforeId = "";
             if (!string.IsNullOrEmpty(request.Cursor))
             {
-                if (!TryParseCursor(request.Cursor, out before, out beforeId))
+                if (!TryParseCursor(request.Cursor, out before, out beforeId) ||
+                    string.CompareOrdinal(before, window.FromArg) < 0 || string.CompareOrdinal(before, window.ToArg) > 0)
                     return new Plan(QueryApiError.BadRequest("cursor is not valid."));
             }
 
@@ -230,6 +231,7 @@ public class QueryApiService : IQueryApiService
                 ["date_to"] = before,
                 ["session_id"] = beforeId,
                 ["window_from"] = window.FromArg,
+                ["window_to"] = window.ToArg,
                 ["country_code"] = NullIfEmpty(request.CountryCode),
                 ["os_name"] = NullIfEmpty(request.OsName),
                 ["event_name"] = NullIfEmpty(request.EventName),
@@ -238,8 +240,7 @@ public class QueryApiService : IQueryApiService
 
             return new Plan(args, async (queryArgs, ct) =>
             {
-                var pipeArgs = queryArgs.Where(a => a.Key != "window_from").ToDictionary(a => a.Key, a => a.Value);
-                var rows = await Query<LiveRecentSession>("historical_sessions__v1", pipeArgs, ct);
+                var rows = await Query<LiveRecentSession>("historical_sessions__v1", queryArgs, ct);
                 var inWindow = rows.Where(r => r.StartedAt >= window.From.Value).ToArray();
                 var last = inWindow.LastOrDefault();
                 var hasMore = rows.Count == SessionsPageSize && inWindow.Length == rows.Count && last is not null;

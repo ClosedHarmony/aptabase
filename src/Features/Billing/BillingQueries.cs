@@ -76,7 +76,9 @@ public class BillingQueries : IBillingQueries
     public async Task<IEnumerable<BillingUsageByApp>> GetBillingUsageByApp(int year, int month)
     {
         var period = $"{year}-{month.ToString().PadLeft(2, '0')}-01";
-        return await _queryClient.NamedQueryAsync<BillingUsageByApp>("billing_usage_per_app__v1", new { period }, default);
+        var rows = (await _queryClient.NamedQueryAsync<BillingUsageByApp>("billing_usage_per_app__v1", new { period }, default)).ToArray();
+        if (rows.Length > 100000) throw new InvalidOperationException("Monthly usage exceeds 100000 apps. Refusing partial billing data.");
+        return rows;
     }
 
     // The accounts the overuse job acts on: those not locked, and those soft locked for overuse,

@@ -25,10 +25,9 @@ public class MonthlyUsage
 
 [ApiController, IsAuthenticated, HasReadAccessToApp]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public partial class ExportController(IQueryClient queryClient, ILogger<ExportController> logger) : Controller
+public partial class ExportController(IQueryClient queryClient) : Controller
 {
     private readonly IQueryClient _queryClient = queryClient ?? throw new ArgumentNullException(nameof(queryClient));
-    private readonly ILogger<ExportController> _logger = logger;
 
     [HttpGet("/api/_export/usage")]
     public async Task<IActionResult> MonthlyUsage([FromQuery] string buildMode, [FromQuery] string appId, CancellationToken cancellationToken)
@@ -48,13 +47,10 @@ public partial class ExportController(IQueryClient queryClient, ILogger<ExportCo
     [HttpGet("/api/_export/download")]
     public async Task<IActionResult> Download([FromQuery] DownloadRequest body)
     {
-        if (!body.StartDate.HasValue || !body.EndDate.HasValue)
-        {
-            return BadRequest();
-        }
-
-        var startDate = body.StartDate.Value;
-        var endDate = body.EndDate.Value;
+        if (!AnalyticsWindow.Valid(body.StartDate, body.EndDate)) return BadRequest(AnalyticsWindow.Invalid);
+        const int maxRows = 1_000_000;
+        var startDate = body.StartDate!.Value;
+        var endDate = body.EndDate!.Value;
 
         var appIdLiteral = ClickHouseSql.Literal(StoredAppId.Resolve(body.AppId, body.BuildMode));
 
@@ -62,11 +58,11 @@ public partial class ExportController(IQueryClient queryClient, ILogger<ExportCo
         var appName = UnsafeCharacters().Replace(body.AppName, "").ToLower();
         var fileName = $"{appName}-{body.BuildMode.ToLower()}-{startDate:yyyy-MM-dd}.{fileExtension}";
 
-        var countQuery = $@"SELECT COUNT(*) as event_count
+        var countQuery = $@"SELECT COUNT(*) as event_count FROM (SELECT 1
                        FROM events
                        WHERE app_id = {appIdLiteral}
                        AND timestamp BETWEEN '{startDate:yyyy-MM-dd HH:mm:ss}' AND '{endDate:yyyy-MM-dd HH:mm:ss}'
-                       FORMAT JSON";
+                       LIMIT {maxRows + 1}) LIMIT 1 FORMAT JSON";
 
         using var stream = await _queryClient.StreamResponseAsync(countQuery, HttpContext.RequestAborted);
         long eventCount = 0;
@@ -93,9 +89,10 @@ public partial class ExportController(IQueryClient queryClient, ILogger<ExportCo
             }
         }
 
-        if (formatName == "Parquet")
-        {
-            var query = $@"SELECT timestamp, user_id, session_id,
+        if (eventCount > maxRows)
+            return StatusCode(413, "Export exceeds 1000000 events. Select a shorter date range.");
+
+        var query = $@"SELECT timestamp, user_id, session_id,
                               event_name,
                               replace(replace(string_props, '\u0022', '\''), '\u0027', '\'') as string_props,
                               numeric_props,
@@ -107,58 +104,10 @@ public partial class ExportController(IQueryClient queryClient, ILogger<ExportCo
                        WHERE app_id = {appIdLiteral}
                        AND timestamp BETWEEN '{startDate:yyyy-MM-dd HH:mm:ss}' AND '{endDate:yyyy-MM-dd HH:mm:ss}'
                        ORDER BY timestamp DESC
+                       LIMIT {maxRows}
                        FORMAT {formatName}";
 
-            return File(await _queryClient.StreamResponseAsync(query, HttpContext.RequestAborted), contentType, fileName);
-        }
-
-        return new StreamingFileResult(async (stream, httpContext, cancellationToken) =>
-        {
-            httpContext.Response.StatusCode = StatusCodes.Status200OK;
-
-            // todo use s3 buckets
-            try
-            {
-                const int pageSize = 100000; 
-                long processedRecords = 0;
-
-                while (processedRecords < eventCount && !cancellationToken.IsCancellationRequested)
-                {
-                    var query = $@"
-                    SELECT timestamp, user_id, session_id,
-                           event_name,
-                           replace(replace(string_props, '\u0022', '\''), '\u0027', '\'') as string_props,
-                           numeric_props,
-                           os_name, os_version,
-                           locale, app_version, app_build_number,
-                           engine_name, engine_version,
-                           country_code, {COUNTRY_NAME_COLUMN}, region_name
-                    FROM events
-                    WHERE app_id = {appIdLiteral}
-                    AND timestamp BETWEEN '{startDate:yyyy-MM-dd HH:mm:ss}' AND '{endDate:yyyy-MM-dd HH:mm:ss}'
-                    ORDER BY timestamp DESC
-                    LIMIT {pageSize}
-                    OFFSET {processedRecords}
-                    FORMAT {formatName}";
-
-                    using var pageStream = await _queryClient.StreamResponseAsync(query, cancellationToken);
-                    await pageStream.CopyToAsync(stream, cancellationToken);
-
-                    processedRecords += pageSize;
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error occurred while streaming download");
-
-                if (!httpContext.Response.HasStarted)
-                {
-                    httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
-                    await httpContext.Response.WriteAsync("An error occurred while processing your request.", cancellationToken);
-                }
-            }
-            
-        }, contentType, fileName);
+        return File(await _queryClient.StreamResponseAsync(query, HttpContext.RequestAborted), contentType, fileName);
     }
 
     private static (string, string, string) GetFormat(string format)

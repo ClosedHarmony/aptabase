@@ -59,7 +59,7 @@ public class QueryApiRulesTests
     [InlineData("month", GranularityEnum.Day)]
     [InlineData("last-month", GranularityEnum.Day)]
     [InlineData("180d", GranularityEnum.Month)]
-    [InlineData("all", GranularityEnum.Month)]
+    [InlineData("365d", GranularityEnum.Month)]
     [InlineData("yesterday", GranularityEnum.Hour)]
     public void Presets_carry_the_dashboard_granularity(string period, GranularityEnum expected)
     {
@@ -139,12 +139,11 @@ public class QueryApiRulesTests
     }
 
     [Fact]
-    public void Unlimited_plan_may_query_everything()
+    public void Unlimited_plan_still_requires_a_bounded_window()
     {
-        var window = Resolve(new StatsRequest { Period = "all" }, null).Window!;
-
-        window.From.Should().BeNull();
-        window.FromArg.Should().BeNull();
+        Resolve(new StatsRequest { Period = "all" }, null).Error.Should().NotBeNull();
+        Resolve(new StatsRequest { From = "2025-01-01", To = "2026-01-01" }, null).Error.Should().BeNull();
+        Resolve(new StatsRequest { From = "2025-01-01", To = "2026-01-01T00:00:01Z" }, null).Error.Should().NotBeNull();
     }
 
     [Theory]

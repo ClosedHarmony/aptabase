@@ -1,4 +1,5 @@
-SELECT countMerge(events) as Count
-FROM monthly_usage_v1
+SELECT count() as Count
+FROM events
 WHERE app_id IN ('{{app_ids}}')
-AND period = toStartOfMonth(now())
+AND timestamp >= toStartOfMonth(now()) AND timestamp < toStartOfMonth(now() + INTERVAL 1 MONTH)
+LIMIT 1

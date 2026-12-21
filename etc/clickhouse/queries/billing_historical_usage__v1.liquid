@@ -1,7 +1,8 @@
-SELECT period as Date,
-       countMerge(events) as Events
-FROM monthly_usage_v1
+SELECT toStartOfMonth(timestamp) as Date,
+       count() as Events
+FROM events
 WHERE app_id IN ('{{app_ids}}')
-AND period >= toStartOfMonth(now() - INTERVAL 6 MONTH)
-GROUP BY period
-ORDER BY period WITH FILL FROM toStartOfMonth(now() - INTERVAL 6 MONTH) TO toStartOfMonth(now() + INTERVAL 1 MONTH) STEP toIntervalMonth(1)
+AND timestamp BETWEEN toStartOfMonth(now() - INTERVAL 6 MONTH) AND now()
+GROUP BY Date
+ORDER BY Date WITH FILL FROM toStartOfMonth(now() - INTERVAL 6 MONTH) TO toStartOfMonth(now() + INTERVAL 1 MONTH) STEP toIntervalMonth(1)
+LIMIT 7

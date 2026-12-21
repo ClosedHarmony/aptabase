@@ -1,6 +1,7 @@
 using Aptabase.Features.Authentication;
 using Aptabase.Features.GeoIP;
 using Aptabase.Features.Ingestion;
+using Aptabase.Features.QueryApi;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -166,6 +167,27 @@ public record QueryArgs
 
 public class QueryParams : IAppScopedRequest
 {
+    public string? Period { get; set; }
+
+    public bool ResolveWindow()
+    {
+        if (Period is not null)
+        {
+            if (StartDate.HasValue || EndDate.HasValue || !QueryApiValidation.Periods.Contains(Period))
+                return false;
+            var now = DateTime.UtcNow;
+            var preset = QueryApiValidation.ResolvePeriod(Period, now);
+            StartDate = preset.From;
+            EndDate = preset.To;
+            Granularity ??= preset.Granularity;
+            // Dashboard metrics include newly ingested events, even between cache ticks.
+            if (Period is "24h" or "48h" or "today") EndDate = now;
+            if (Period == "24h") StartDate = now.AddHours(-24);
+            if (Period == "48h") StartDate = now.AddHours(-48);
+        }
+        return AnalyticsWindow.Valid(StartDate, EndDate);
+    }
+
     public string BuildMode { get; set; } = "";
     public string AppId { get; set; } = "";
     public string? SessionId { get; set; } = "";
@@ -267,14 +289,15 @@ public class StatsController : Controller
     [HttpGet("/api/_stats/metrics")]
     public async Task<IActionResult> KeyMetrics([FromQuery] QueryParams body, CancellationToken cancellationToken)
     {
+        if (!body.ResolveWindow()) return BadRequest(AnalyticsWindow.Invalid);
         var currentQuery = body.Parse();
         var current = GetKeyMetrics(currentQuery, cancellationToken);
 
-        if (!currentQuery.DateFrom.HasValue || !currentQuery.DateTo.HasValue) {
+        var previousQuery = currentQuery.CloneToPreviousInterval();
+        if (!AnalyticsWindow.Valid(previousQuery.DateFrom, previousQuery.DateTo)) {
             return Ok(new KeyMetrics(await current));
         }
         
-        var previousQuery = currentQuery.CloneToPreviousInterval();
         var previous = await GetKeyMetrics(previousQuery, cancellationToken);
         return Ok(new KeyMetrics(await current, previous));
     }
@@ -282,6 +305,7 @@ public class StatsController : Controller
     [HttpGet("/api/_stats/periodic")]
     public async Task<IActionResult> PeriodicStats([FromQuery] QueryParams body, CancellationToken cancellationToken)
     {
+        if (!body.ResolveWindow()) return BadRequest(AnalyticsWindow.Invalid);
         var query = body.Parse();
         var rows = await _queryClient.NamedQueryAsync<PeriodicStatsRow>("key_metrics_periodic__v2", new {
             date_from = query.DateFrom?.ToString("yyyy-MM-dd HH:mm:ss"),
@@ -301,6 +325,7 @@ public class StatsController : Controller
     [HttpGet("/api/_stats/top-props")]
     public async Task<IActionResult> EventProps([FromQuery] QueryParams body, CancellationToken cancellationToken)
     {
+        if (!body.ResolveWindow()) return BadRequest(AnalyticsWindow.Invalid);
         var query = body.Parse();
         var rows = await _queryClient.NamedQueryAsync<EventPropsItem>("top_props__v2", new {
             date_from = query.DateFrom?.ToString("yyyy-MM-dd HH:mm:ss"),
@@ -351,6 +376,7 @@ public class StatsController : Controller
     [HttpGet("/api/_stats/live-session-details")]
     public async Task<IActionResult> LiveSessionDetails([FromQuery] QueryParams body, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(body.SessionId)) return BadRequest("sessionId is required.");
         var query = body.Parse();
 
         var row = await _queryClient.NamedQuerySingleAsync<SessionTimeline>("live_session_details__v1", new {
@@ -420,6 +446,7 @@ public class StatsController : Controller
 
     private async Task<IActionResult> TopN(string nameColumn, GranularityEnum granularity, TopNValue valueColumn, QueryParams body, CancellationToken cancellationToken)
     {
+        if (!body.ResolveWindow()) return BadRequest(AnalyticsWindow.Invalid);
         var query = body.Parse();
         var rows = await _queryClient.NamedQueryAsync<TopNItem>("top_n__v2", new {
             name_column = nameColumn,

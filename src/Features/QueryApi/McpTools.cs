@@ -37,7 +37,7 @@ public class McpTools
 
     private const string AppIdHelp = "Aptabase app id (from list_apps)";
     private const string BuildModeHelp = "release (default) or debug. Debug builds are stored and queried separately.";
-    private const string PeriodHelp = "Period preset: 24h, 48h, today, yesterday, 7d, 14d, 30d, month, last-month, 90d, 180d, 365d, all. Prefer this over startDate/endDate. Defaults to 24h when neither is set. Long periods may exceed what the app owner's plan allows.";
+    private const string PeriodHelp = "Period preset: 24h, 48h, today, yesterday, 7d, 14d, 30d, month, last-month, 90d, 180d, 365d. Defaults to 24h. Windows are limited to 365 days and the app owner's plan.";
     private const string StartDateHelp = "ISO 8601 start date-time, UTC (use with endDate instead of period)";
     private const string EndDateHelp = "ISO 8601 end date-time, UTC (use with startDate instead of period)";
     private const string GranularityHelp = "hour, day or month. Derived from the period when omitted. hour is only available for windows of up to 7 days.";

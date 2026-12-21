@@ -208,15 +208,10 @@ function mapPeriodToStartEnd(period: string, getFunc: Getter) {
       granularity = "month";
       break;
     }
-    case PERIOD_ENUM["365d"]: {
-      endDate = endOfDay(new Date());
-      startDate = startOfHour(sub(endDate, { days: 365 }));
-      granularity = "month";
-      break;
-    }
+    case PERIOD_ENUM["365d"]:
     case PERIOD_ENUM.all: {
       endDate = endOfDay(new Date());
-      startDate = new Date(0);
+      startDate = new Date(endDate.getTime() - 365 * 86400000 + 1);
       granularity = "month";
       break;
     }

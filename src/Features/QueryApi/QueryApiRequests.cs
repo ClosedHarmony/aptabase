@@ -131,7 +131,7 @@ public static class QueryApiValidation
     public const int MaxFilterLength = 200;
 
     public static readonly string[] Periods =
-        ["24h", "48h", "today", "yesterday", "7d", "14d", "30d", "month", "last-month", "90d", "180d", "365d", "all"];
+        ["24h", "48h", "today", "yesterday", "7d", "14d", "30d", "month", "last-month", "90d", "180d", "365d"];
 
     // The only way a column name reaches a query: from this table, never from the caller
     public static readonly IReadOnlyDictionary<string, string> Dimensions = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -217,7 +217,9 @@ public static class QueryApiValidation
                 return (null, QueryApiError.BadRequest("granularity must be hour, day or month."));
         }
 
-        var days = from.HasValue && to.HasValue ? (to.Value - from.Value).TotalDays : double.PositiveInfinity;
+        if (!AnalyticsWindow.Valid(from, to))
+            return (null, QueryApiError.BadRequest("from and to must define a window of at most 365 days."));
+        var days = (to!.Value - from!.Value).TotalDays;
 
         // The hourly branch of every pipe scans raw events
         if (granularity == GranularityEnum.Hour && days > MaxHourlyWindowDays)
@@ -261,7 +263,7 @@ public static class QueryApiValidation
         {
             "24h" => (now.AddHours(-24), now, GranularityEnum.Hour),
             "48h" => (now.AddHours(-48), now, GranularityEnum.Hour),
-            "today" => (startOfDay, now, GranularityEnum.Hour),
+            "today" => (startOfDay, now == startOfDay ? startOfDay.AddSeconds(1) : now, GranularityEnum.Hour),
             "yesterday" => (startOfDay.AddDays(-1), startOfDay.AddSeconds(-1), GranularityEnum.Hour),
             "7d" => (startOfDay.AddDays(-6), endOfDay, GranularityEnum.Day),
             "14d" => (startOfDay.AddDays(-13), endOfDay, GranularityEnum.Day),

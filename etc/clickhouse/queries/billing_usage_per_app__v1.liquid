@@ -1,5 +1,6 @@
 SELECT replace(app_id, '_DEBUG', '') as AppId,
-countMerge(events) as Count
-FROM monthly_usage_v1
-WHERE period = '{{period}}'
+count() as Count
+FROM events
+WHERE timestamp >= toDateTime('{{period}}') AND timestamp < toDateTime('{{period}}') + INTERVAL 1 MONTH
 GROUP BY replace(app_id, '_DEBUG', '')
+LIMIT 100001

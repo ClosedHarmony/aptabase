@@ -15,4 +15,5 @@ SELECT error_id as ErrorId,
 FROM error_events
 WHERE app_id = '{{app_id}}'
 AND error_id = '{{error_id}}'
+AND timestamp BETWEEN now() - INTERVAL 365 DAY AND now()
 LIMIT 1

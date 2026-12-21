@@ -71,6 +71,7 @@ public sealed class AudiencesController : Controller
             "SELECT conditions, window_days FROM product_audiences WHERE app_id = @appId AND id = @audienceId FOR UPDATE",
             new { appId, audienceId }, transaction, cancellationToken: cancellationToken));
         if (row is null) return NotFound();
+        if (row.WindowDays is < 1 or > 365) return BadRequest("Audience window must be 1–365 days.");
         var conditions = JsonSerializer.Deserialize<AudienceConditions>(row.Conditions) ?? new();
         var live = (await _queryClient.NamedQueryAsync<AudienceMember>("audience_members__v1", AudienceQueryArgs(appId, row.WindowDays, conditions), cancellationToken)).ToArray();
         if (live.Length > MaxMembers)

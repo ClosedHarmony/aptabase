@@ -90,7 +90,8 @@ public class AccountClient
 
     public async Task<HttpResponseMessage> GetErrors(string appId)
     {
-        return await _client.GetAsync($"/api/v0/apps/{appId}/errors?buildMode=release");
+        var now = DateTime.UtcNow;
+        return await _client.GetAsync($"/api/v0/apps/{appId}/errors?buildMode=release&startDate={now.AddDays(-7):O}&endDate={now:O}");
     }
 
     public async Task<HttpResponseMessage> GetErrorById(string appId, string errorId)

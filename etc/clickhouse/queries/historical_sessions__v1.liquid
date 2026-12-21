@@ -1,14 +1,19 @@
 SELECT session_id as Id,	
-       min(min_timestamp) as StartedAt,
-       max(max_timestamp) - min(min_timestamp) as Duration,
-       countMerge(events_count) as EventsCount,
+       min(timestamp) as StartedAt,
+       max(timestamp) - min(timestamp) as Duration,
+       count() as EventsCount,
        any(app_version) as AppVersion,
        any(country_code) as CountryCode,
        any(region_name) as RegionName,
        any(os_name) as OsName,
        any(os_version) as OsVersion
-FROM sessions_live_v1
+FROM events
 WHERE app_id = '{{app_id}}'
+{% if window_from and window_to %}
+AND timestamp BETWEEN '{{window_from}}' AND '{{window_to}}'
+{% else %}
+AND timestamp BETWEEN now() - INTERVAL 365 DAY AND now()
+{% endif %}
 {% if country_code %}
 AND country_code = '{{country_code}}'
 {% endif %}
@@ -18,15 +23,16 @@ AND os_name = '{{os_name}}'
 {% if app_version %}
 AND app_version = '{{app_version}}'
 {% endif %}
+GROUP BY session_id
+HAVING 1 = 1
 {% if date_to %}
-AND (min_timestamp < '{{date_to}}' OR (min_timestamp = '{{date_to}}' AND session_id < '{{session_id}}'))
+AND (StartedAt < '{{date_to}}' OR (StartedAt = '{{date_to}}' AND session_id < '{{session_id}}'))
 {% endif %}
 {% if date_from %}
-AND (min_timestamp > '{{date_from}}' OR (min_timestamp = '{{date_from}}' AND session_id > '{{session_id}}'))
+AND (StartedAt > '{{date_from}}' OR (StartedAt = '{{date_from}}' AND session_id > '{{session_id}}'))
 {% endif %}
-GROUP BY session_id
 {% if event_name %}
-HAVING hasAny(groupArrayMerge(events_name), ['{{event_name}}'])
+AND countIf(event_name = '{{event_name}}') > 0
 {% endif %}
 {% if date_from %}
 ORDER BY StartedAt ASC, Id ASC

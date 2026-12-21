@@ -6,6 +6,7 @@ SELECT UserId,
 FROM events
 PREWHERE app_id = '{{app_id}}'
   AND timestamp >= now() - INTERVAL {{window_days}} DAY
+  AND timestamp <= now()
 WHERE UserId != ''
 GROUP BY UserId
 HAVING uniqExactIf(event_name, event_name IN ('{{all_event_names}}')) = {{all_event_count}}
