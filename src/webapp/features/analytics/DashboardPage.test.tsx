@@ -9,7 +9,7 @@ vi.mock("@features/apps", () => ({
   useCurrentApp: () => currentApp,
 }));
 vi.mock("@tanstack/react-query", () => ({
-  useQuery: () => ({ data: null }),
+  useQuery: () => ({ data: null, isLoading: false }),
 }));
 vi.mock("../../atoms/widgets-atoms", () => ({
   dashboardWidgetsAtom: {},

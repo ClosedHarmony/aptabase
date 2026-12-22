@@ -14,7 +14,7 @@ import { rectSortingStrategy, SortableContext } from "@dnd-kit/sortable";
 import { Application, useApps, useCurrentApp } from "@features/apps";
 import { IconShare } from "@tabler/icons-react";
 import { useAtomValue, useSetAtom } from "jotai/react";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { dashboardWidgetsAtom, getDashboardWidgetsForAppAtom, SingleWidgetConfig } from "../../atoms/widgets-atoms";
@@ -74,6 +74,7 @@ function AppDashboard({ app }: { app: Application }) {
     queryFn: () => getDashboardPreference(preferenceScope),
     refetchInterval: 10000,
   });
+  const [preferenceSaveState, setPreferenceSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
   useEffect(() => {
     const saved = preference.data;
@@ -89,18 +90,21 @@ function AppDashboard({ app }: { app: Application }) {
   }, [preference.data, app.id, buildMode, setWidgetsConfig]);
 
   useEffect(() => {
+    if (preference.isLoading) return;
     const serialized = JSON.stringify(widgetsConfig);
     if (serialized === lastSaved.current) return;
+    setPreferenceSaveState("saving");
     const timer = window.setTimeout(() => {
       void saveDashboardPreference(preferenceScope, widgetsConfig, preference.data?.revision)
         .then((saved) => {
           lastSaved.current = saved.widgets;
           hydratedRevision.current = saved.revision;
+          setPreferenceSaveState("saved");
         })
-        .catch(() => undefined);
+        .catch(() => setPreferenceSaveState("error"));
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [widgetsConfig, preferenceScope, preference.data?.revision]);
+  }, [widgetsConfig, preferenceScope, preference.data?.revision, preference.isLoading]);
   const widgetsOrder = useMemo(
     () => widgetsConfig.toSorted((wa, wb) => wa.orderIndex - wb.orderIndex).map((w) => w.id),
     [widgetsConfig]
@@ -257,6 +261,21 @@ function AppDashboard({ app }: { app: Application }) {
             <Link className="text-sm font-medium hover:underline" to={`/${app.id}/reports`}>
               Product reports
             </Link>
+            {preferenceSaveState !== "idle" && (
+              <span
+                className="text-xs text-muted-foreground"
+                aria-live="polite"
+                title={
+                  preferenceSaveState === "error"
+                    ? "Dashboard layout could not be saved"
+                    : undefined
+                }
+              >
+                {preferenceSaveState === "saving" && "Saving layout…"}
+                {preferenceSaveState === "saved" && "Layout saved"}
+                {preferenceSaveState === "error" && "Layout save failed"}
+              </span>
+            )}
             <BuildModeSelector />
             <DateFilterContainer />
           </div>
