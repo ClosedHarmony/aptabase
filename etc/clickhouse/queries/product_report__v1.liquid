@@ -20,7 +20,7 @@ base AS (
        {% if report == 'ltv' %}AND source IN ('server', 'luotopia_backend'){% endif %}
  )
  {% if report == 'experiment' %}
- SELECT e.variant AS `Group`, uniqExact(e.identity_key) AS Identities,
+ SELECT if(e.variant = names[1], 'control', 'test') AS `Group`, uniqExact(e.identity_key) AS Identities,
         uniqExactIf(e.identity_key, b.event_name = names[3] AND b.timestamp >= e.exposed_at) AS Converted
  FROM (
      SELECT identity_key,
