@@ -146,8 +146,8 @@ public sealed class ProductAnalysisController : PartitionedController
         var exists = await _db.Connection.ExecuteScalarAsync<bool>(@"
             SELECT EXISTS (
                 SELECT 1 FROM feature_flags
-                WHERE app_id = @appId AND key = @key AND value = 'enabled' AND is_debug = @DebugMode
-            )", new { appId, key = $"ab_{experimentName}", DebugMode });
+                WHERE app_id = @appId AND key = @key AND value = 'enabled'
+            )", new { appId, key = $"ab_{experimentName}" });
         if (!exists) return NotFound();
 
         var args = await ReportArgs(appId, query, request.AudienceId, "experiment",
