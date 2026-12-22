@@ -506,7 +506,7 @@ public class QueryApiTests
         foreach (var postPath in new[] { ingestion, replay })
         {
             var post = doc.GetProperty("paths").GetProperty(postPath).GetProperty("post");
-            ScopesOf(post.GetProperty("security")).Should().Equal("events:write", postPath);
+            ScopesOf(post.GetProperty("security")).Should().Equal("events:write");
         }
         var flows = doc.GetProperty("components").GetProperty("securitySchemes").GetProperty("oauth2").GetProperty("flows");
         flows.GetProperty("clientCredentials").GetProperty("scopes").TryGetProperty("events:write", out _).Should().BeTrue();
