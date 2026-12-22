@@ -343,6 +343,7 @@ with the existing build-mode selector.
 | Ecommerce | Partial. Purchase and refund totals without item or transaction verification |
 | Revenue and LTV | Supported for trusted service revenue with bounded verified LTV reports. Public revenue remains an unverified estimate |
 | Experiment analysis | Partial. 50/50 SDK exposure events and bounded two-proportion significance reports are supported. Allocation management and sequential testing remain future work |
+| Audience refresh | Supported. Manual refresh remains available and a bounded hourly background refresh updates release and debug snapshots |
 | BigQuery or equivalent export | Partial. Raw export and aggregate JSON downloads. No scheduled replication |
 | Remote Config | Partial. Runtime and management reads support explicit environment filtering, while rollout history and a richer management UI remain future work |
 | A/B Testing | Needs implementation |
@@ -404,6 +405,13 @@ The endpoints are:
   absolute and relative differences, a two-sided normal-approximation p-value,
   and `sufficientSample`. Significance is reported only when both variants have
   at least 30 exposed identities and at least one conversion exists overall.
+
+Audience member snapshots are refreshed automatically once per hour by the
+server. The task evaluates the existing `audience_members__v1` query for both
+release and debug audiences, preserves member entry and exit timestamps, and
+skips a refresh when the result exceeds the existing 1,000-member snapshot
+limit. The existing `POST /api/_apps/{appId}/audiences/{audienceId}/refresh`
+endpoint remains available for immediate owner-triggered refreshes.
 
 Feature flags are managed with `GET /api/_flags/{appId}` and the existing create,
 update, and delete endpoints. Add `?environment=production` or another short

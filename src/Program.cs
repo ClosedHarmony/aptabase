@@ -6,6 +6,7 @@ using Aptabase.Features.OAuth;
 using Aptabase.Features.Apps;
 using Aptabase.Features.Authentication;
 using Aptabase.Features.Billing;
+using Aptabase.Features.Audiences;
 using Aptabase.Features.Billing.LemonSqueezy;
 using Aptabase.Features.Billing.Stripe;
 using Aptabase.Features.Blob;
@@ -185,6 +186,7 @@ public partial class Program
         builder.Services.AddHostedService<EventBackgroundWritter>();
         builder.Services.AddHostedService<ErrorBackgroundWritter>();
         builder.Services.AddHostedService<PurgeDailySaltsCronJob>();
+        builder.Services.AddHostedService<AudienceRefreshCronJob>();
 
         if (appEnv.IsBillingEnabled)
         {
