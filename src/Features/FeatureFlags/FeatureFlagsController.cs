@@ -45,7 +45,7 @@ public class FeatureFlagsController : Controller
     }
 
     [HttpGet("/api/_flags/{appId}")]
-    public async Task<IActionResult> List(string appId)
+    public async Task<IActionResult> List(string appId, [FromQuery] string? environment)
     {
         var user = this.GetCurrentUserIdentity();
 
@@ -55,15 +55,19 @@ public class FeatureFlagsController : Controller
         {
             return NotFound();
         }
+        if (environment is { Length: > 50 } || environment?.Any(char.IsWhiteSpace) == true)
+            return BadRequest("environment must be a short label without whitespace.");
 
         var flags = await _db.Connection.QueryAsync<FeatureFlag>(@"
             SELECT f.id, f.app_id, f.key, f.value, f.environment, f.conditions, f.audience_id
-            FROM feature_flags f
-            WHERE f.app_id = @appId
-            LIMIT 50",
+             FROM feature_flags f
+             WHERE f.app_id = @appId
+               AND (@environment IS NULL OR @environment = '' OR f.environment = @environment)
+             LIMIT 50",
             new
             {
                 appId,
+                environment = environment?.Trim(),
             });
 
         return Ok(flags);

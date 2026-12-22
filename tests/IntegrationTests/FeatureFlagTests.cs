@@ -122,4 +122,24 @@ public class FeatureFlagTests(IntegrationTestsFixture fixture)
         Assert.True(await Column());
         Assert.Equal("on", Values(await Flags(fixture.CreateClient(), "/api/v0/feature-flags", app.AppKey, null)).Single().Value);
     }
+
+    [Fact]
+    public async Task RuntimeAndManagementFlagReadsFilterByEnvironment()
+    {
+        var owner = fixture.UserA;
+        var app = await owner.CreateApp(Guid.NewGuid().ToString());
+        (await owner.Post("/api/_flags", new { appId = app.Id, key = "theme", value = "prod", environment = "production" })).EnsureSuccessStatusCode();
+        (await owner.Post("/api/_flags", new { appId = app.Id, key = "theme", value = "stage", environment = "staging" })).EnsureSuccessStatusCode();
+
+        var client = fixture.CreateClient();
+        var production = Values(await Flags(client, "/api/v0/feature-flags", app.AppKey, new { environment = "production" }));
+        var staging = Values(await Flags(client, "/api/v0/feature-flags", app.AppKey, new { environment = "staging" }));
+        Assert.Equal("prod", production["theme"]);
+        Assert.Equal("stage", staging["theme"]);
+
+        var managed = await owner.GetJson<JsonElement[]>($"/api/_flags/{app.Id}?environment=staging");
+        var flag = Assert.Single(managed);
+        Assert.Equal("staging", flag.GetProperty("environment").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.Get($"/api/_flags/{app.Id}?environment=bad%20label")).StatusCode);
+    }
 }

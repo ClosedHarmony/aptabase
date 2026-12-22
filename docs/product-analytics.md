@@ -343,7 +343,7 @@ with the existing build-mode selector.
 | Ecommerce | Partial. Purchase and refund totals without item or transaction verification |
 | Revenue and LTV | Partial. Unverified window estimates. Verified lifetime cohorts still needed |
 | BigQuery or equivalent export | Partial. Raw export and aggregate JSON downloads. No scheduled replication |
-| Remote Config | Needs implementation |
+| Remote Config | Partial. Runtime and management reads support explicit environment filtering, while rollout history and a richer management UI remain future work |
 | A/B Testing | Needs implementation |
 | Push targeting | Needs implementation |
 
@@ -395,6 +395,15 @@ The endpoints are:
 - `GET /api/_apps/{appId}/retention`
 
 - `GET /api/_apps/{appId}/revenue-estimate` also requires `currency`, e.g. `CNY`.
+
+Feature flags are managed with `GET /api/_flags/{appId}` and the existing create,
+update, and delete endpoints. Add `?environment=production` or another short
+environment label to management reads. Runtime SDK reads send `production` in
+Release builds and `development` in Debug/Profile builds. The server returns
+only flags for that environment. Requests without an environment remain
+compatible and return the existing default set. Labels are limited to 50
+characters and cannot contain whitespace. The same environment rule applies to
+single-key and all-key runtime reads.
 
 All four reports require `from` inclusive and `to` exclusive, up to 365 days.
 Use whole UTC seconds, e.g. `?from=2026-01-01T00:00:00Z&to=2026-02-01T00:00:00Z&mode=user&group_by=channel`.
