@@ -95,6 +95,7 @@ public partial class Program
 
         builder.Services.AddMemoryCache();
         builder.Services.AddSingleton<IEventDeduplicator, EventDeduplicator>();
+        builder.Services.AddScoped<ITrustedEventStore, TrustedEventStore>();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
                         .AddCookie(options =>

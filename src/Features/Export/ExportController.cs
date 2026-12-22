@@ -3,6 +3,7 @@ using Aptabase.Features.Stats;
 using Microsoft.AspNetCore.Mvc;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Text;
 
 namespace Aptabase.Features.Export;
 
@@ -14,6 +15,16 @@ public class DownloadRequest : IAppScopedRequest
     public string Format { get; set; } = "";
     public DateTime? StartDate { get; set; }
     public DateTime? EndDate { get; set; }
+}
+
+public class IncrementalExportRequest : IAppScopedRequest
+{
+    public string BuildMode { get; set; } = "";
+    public string AppId { get; set; } = "";
+    public DateTime? StartDate { get; set; }
+    public DateTime? EndDate { get; set; }
+    public string? Cursor { get; set; }
+    public int Limit { get; set; } = 10_000;
 }
 
 public class MonthlyUsage
@@ -108,6 +119,69 @@ public partial class ExportController(IQueryClient queryClient) : Controller
                        FORMAT {formatName}";
 
         return File(await _queryClient.StreamResponseAsync(query, HttpContext.RequestAborted), contentType, fileName);
+    }
+
+    [HttpGet("/api/_export/incremental")]
+    public async Task<IActionResult> Incremental([FromQuery] IncrementalExportRequest body, CancellationToken cancellationToken)
+    {
+        if (!AnalyticsWindow.Valid(body.StartDate, body.EndDate)) return BadRequest(AnalyticsWindow.Invalid);
+        if (body.Limit is < 1 or > 10_000) return BadRequest("limit must be between 1 and 10000.");
+        var cursor = DecodeCursor(body.Cursor);
+        var start = body.StartDate!.Value.ToUniversalTime();
+        var end = body.EndDate!.Value.ToUniversalTime();
+        if (cursor is not null && cursor.Value.Timestamp < start) return BadRequest("Cursor is outside the requested window.");
+
+        var appId = ClickHouseSql.Literal(StoredAppId.Resolve(body.AppId, body.BuildMode));
+        var startLiteral = ClickHouseSql.Literal((cursor?.Timestamp ?? start).ToString("yyyy-MM-dd HH:mm:ss.ffffff"));
+        var endLiteral = ClickHouseSql.Literal(end.ToString("yyyy-MM-dd HH:mm:ss.ffffff"));
+        var cursorFilter = cursor is null ? "" : $"AND (timestamp > toDateTime64({startLiteral}, 6) OR (timestamp = toDateTime64({startLiteral}, 6) AND event_id > {ClickHouseSql.Literal(cursor.Value.EventId)}))";
+        var query = $"""
+            SELECT timestamp, event_id, user_id, session_id, event_name, string_props,
+                   numeric_props, os_name, os_version, locale, app_version,
+                   app_build_number, engine_name, engine_version, country_code,
+                   region_name, source, event_version, installation_id, account_id,
+                   consent_state, is_debug
+            FROM events
+            WHERE app_id = {appId}
+              AND timestamp >= toDateTime64({ClickHouseSql.Literal(start.ToString("yyyy-MM-dd HH:mm:ss.ffffff"))}, 6)
+              AND timestamp < toDateTime64({endLiteral}, 6)
+              {cursorFilter}
+            ORDER BY timestamp ASC, event_id ASC
+            LIMIT {body.Limit + 1}
+            FORMAT JSONEachRow
+            """;
+        await using var stream = await _queryClient.StreamResponseAsync(query, cancellationToken);
+        using var reader = new StreamReader(stream);
+        var rows = new List<JsonElement>();
+        while (rows.Count <= body.Limit && await reader.ReadLineAsync(cancellationToken) is { } line && !string.IsNullOrWhiteSpace(line))
+            rows.Add(JsonSerializer.Deserialize<JsonElement>(line));
+
+        var hasMore = rows.Count > body.Limit;
+        if (hasMore) rows.RemoveAt(rows.Count - 1);
+        var nextCursor = rows.Count == 0 || !hasMore ? null : EncodeCursor(rows[^1]);
+        return Ok(new { rows, nextCursor, hasMore });
+    }
+
+    private static string EncodeCursor(JsonElement row)
+    {
+        var value = JsonSerializer.Serialize(new { timestamp = row.GetProperty("timestamp").GetDateTime(), eventId = row.GetProperty("event_id").GetString() });
+        return Convert.ToBase64String(Encoding.UTF8.GetBytes(value)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
+
+    private static (DateTime Timestamp, string EventId)? DecodeCursor(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        try
+        {
+            var padded = value.Replace('-', '+').Replace('_', '/');
+            padded += new string('=', (4 - padded.Length % 4) % 4);
+            using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(padded)));
+            return (doc.RootElement.GetProperty("timestamp").GetDateTime().ToUniversalTime(), doc.RootElement.GetProperty("eventId").GetString() ?? "");
+        }
+        catch (Exception error) when (error is FormatException or JsonException or KeyNotFoundException)
+        {
+            throw new BadHttpRequestException("Invalid export cursor.");
+        }
     }
 
     private static (string, string, string) GetFormat(string format)

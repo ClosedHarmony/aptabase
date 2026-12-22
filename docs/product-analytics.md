@@ -262,6 +262,22 @@ counter keys and 100,000 vocabulary entries per minute. A refused batch returns
 writer grants, clearing the backend client ID and restoring the prior image.
 No OAuth database migration is needed.
 
+Trusted service events are durably recorded in PostgreSQL before they enter the
+in-memory writer queue. The unique key is `(app_id, source, event_id)`, so a
+retry after process loss remains idempotent. Authorized writers may request
+replay with `POST /api/v1/apps/{appId}/events/replay` and a JSON array of one to
+25 event IDs. Replay loads the original payload, preserves its event ID and
+source, and updates replay metadata. A replay is still subject to the normal
+buffer and quota admission checks. The new table is migration 0027 and is safe
+to roll back only after no replay requests remain in flight.
+
+For bounded replication, `GET /api/_export/incremental` returns a page of raw
+event rows and an opaque `nextCursor`. Pass that cursor as `cursor` on the next
+request. Ordering is strictly `(timestamp,event_id)` with an exclusive cursor,
+so equal-timestamp rows are neither duplicated nor skipped. Each request has a
+required bounded date window and a limit from 1 to 10,000. The original
+`/api/_export/download` endpoint remains unchanged.
+
 ## Recommended events
 
 New wire names must match `^[A-Za-z][A-Za-z0-9_.-]{0,59}$` exactly. Names

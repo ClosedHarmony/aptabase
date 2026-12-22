@@ -17,17 +17,20 @@ public class EventsController : Controller
     private readonly GeoIPClient _geoIP;
     private readonly IEventDeduplicator _deduplicator;
     private readonly IngestionQuota _quota;
+    private readonly ITrustedEventStore _trustedEventStore;
 
     public EventsController(IEventBuffer buffer,
                             IngestionQuota quota,
                             GeoIPClient geoIP,
                             IEventDeduplicator deduplicator,
+                            ITrustedEventStore trustedEventStore,
                             ILogger<EventsController> logger)
     {
         _buffer = buffer ?? throw new ArgumentNullException(nameof(buffer));
         _quota = quota;
         _geoIP = geoIP ?? throw new ArgumentNullException(nameof(geoIP));
         _deduplicator = deduplicator ?? throw new ArgumentNullException(nameof(deduplicator));
+        _trustedEventStore = trustedEventStore ?? throw new ArgumentNullException(nameof(trustedEventStore));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -141,7 +144,28 @@ public class EventsController : Controller
         if (!backend && events.Any(e => Reserved(e.EventName))) return StatusCode(403);
         var ip = HttpContext.ResolveClientIpAddress();
         var source = backend ? "luotopia_backend" : "server";
-        var rows = events.Select(e => NewTrackingEvent(appId, "", "", ip, "service", e) with { Source = source }).ToArray();
+        var remembered = new List<EventBody>(events.Length);
+        foreach (var eventBody in events)
+            if (await _trustedEventStore.RememberAsync(appId, source, eventBody, ct)) remembered.Add(eventBody);
+        var rows = remembered.Select(e => NewTrackingEvent(appId, "", "", ip, "service", e) with { Source = source }).ToArray();
+        return Admit(appId, ip, rows);
+    }
+
+    [HttpPost("/api/v1/apps/{appId}/events/replay")]
+    [RequestSizeLimit(64 * 1024)]
+    public async Task<IActionResult> ReplayEvents(string appId, [FromBody] string[] eventIds,
+        [FromServices] IQueryApiAccess access, CancellationToken ct)
+    {
+        var grant = HttpContext.GetApiPrincipal().Grant;
+        if (!grant.IsService || !grant.HasScope(OAuthScopes.EventsWrite) || grant.AppIds is not [var target] || target != appId ||
+            (await access.GetReadableApp(grant.SubjectId, appId, ct))?.HasOwnership != true)
+            return StatusCode(403);
+        if (eventIds.Length is < 1 or > 25 || eventIds.Any(string.IsNullOrWhiteSpace)) return BadRequest();
+        var source = grant.Id == HttpContext.RequestServices.GetRequiredService<IConfiguration>()["LUOTOPIA_INGESTION_CLIENT_ID"]
+            ? "luotopia_backend" : "server";
+        var stored = await _trustedEventStore.LoadAsync(appId, source, eventIds, ct);
+        var ip = HttpContext.ResolveClientIpAddress();
+        var rows = stored.Select(e => NewTrackingEvent(appId, "", "", ip, "service", e) with { Source = source }).ToArray();
         return Admit(appId, ip, rows);
     }
 
