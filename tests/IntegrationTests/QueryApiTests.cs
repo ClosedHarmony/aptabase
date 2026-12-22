@@ -502,12 +502,16 @@ public class QueryApiTests
         string[] ScopesOf(JsonElement security) => security[0].GetProperty("oauth2").EnumerateArray().Select(s => s.GetString()!).ToArray();
         ScopesOf(doc.GetProperty("security")).Should().Equal("stats:read");
         const string ingestion = "/api/v1/apps/{appId}/events";
-        var post = doc.GetProperty("paths").GetProperty(ingestion).GetProperty("post");
-        ScopesOf(post.GetProperty("security")).Should().Equal("events:write");
+        const string replay = "/api/v1/apps/{appId}/events/replay";
+        foreach (var postPath in new[] { ingestion, replay })
+        {
+            var post = doc.GetProperty("paths").GetProperty(postPath).GetProperty("post");
+            ScopesOf(post.GetProperty("security")).Should().Equal("events:write", postPath);
+        }
         var flows = doc.GetProperty("components").GetProperty("securitySchemes").GetProperty("oauth2").GetProperty("flows");
         flows.GetProperty("clientCredentials").GetProperty("scopes").TryGetProperty("events:write", out _).Should().BeTrue();
         flows.GetProperty("authorizationCode").GetProperty("scopes").TryGetProperty("events:write", out _).Should().BeFalse();
-        foreach (var path in paths.Except([ingestion]))
+        foreach (var path in paths.Except([ingestion, replay]))
         {
             var get = doc.GetProperty("paths").GetProperty(path).GetProperty("get");
             if (path.Contains("/sessions"))
