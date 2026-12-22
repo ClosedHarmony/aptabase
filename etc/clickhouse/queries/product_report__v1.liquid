@@ -3,7 +3,7 @@ base AS (
     SELECT timestamp, session_id, event_name,
            if(account_id != '', account_id, installation_id) AS person,
            if('{{mode}}' = 'session', session_id, person) AS identity_key,
-           {% if report == 'revenue' %}
+            {% if report == 'revenue' or report == 'ltv' %}
            JSONExtractString(string_props, 'currency') AS currency_code,
            JSONExtractInt(numeric_props, 'value_micros') AS amount,
            {% endif %}
@@ -15,10 +15,11 @@ base AS (
            {% elsif group_by == 'country' %}country_code
            {% elsif group_by == 'app_version' %}app_version
            {% else %}'all'{% endif %} AS segment
-    FROM events PREWHERE app_id = '{{app_id}}'
-    WHERE timestamp >= '{{date_from}}' AND timestamp < '{{date_to}}' AND identity_key != ''
-)
-{% if report == 'revenue' %}
+     FROM events PREWHERE app_id = '{{app_id}}'
+     WHERE timestamp >= '{{date_from}}' AND timestamp < '{{date_to}}' AND identity_key != ''
+       {% if report == 'ltv' %}AND source IN ('server', 'luotopia_backend'){% endif %}
+ )
+ {% if report == 'revenue' or report == 'ltv' %}
 SELECT segment AS `Group`, '{{currency}}' AS Currency, count() AS Identities,
        countIf(gross > 0) AS Buyers, sum(gross) AS GrossMicros, sum(refunds) AS RefundMicros
 FROM (

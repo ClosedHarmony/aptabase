@@ -118,6 +118,29 @@ public class ProductAnalyticsTests(IntegrationTestsFixture fixture)
     }
 
     [Fact]
+    public async Task LifetimeValueIncludesOnlyTrustedServiceRevenue()
+    {
+        var owner = fixture.UserA;
+        var app = await owner.CreateApp(Guid.NewGuid().ToString());
+        var db = fixture.GetService<ClickHouseConnection>();
+        await db.ExecuteAsync($$"""
+            INSERT INTO events (app_id,timestamp,ttl,installation_id,event_name,source,string_props,numeric_props)
+            SELECT '{{app.Id}}',toDateTime('2026-01-01') + item.1,now()+INTERVAL 1 DAY,item.2,item.3,item.4,item.5,item.6
+            FROM (SELECT arrayJoin([
+                (0,'trusted','purchase','server','{"currency":"CNY"}','{"value_micros":5000000}'),
+                (1,'public','purchase','manual','{"currency":"CNY"}','{"value_micros":9000000}'),
+                (2,'trusted','refund','luotopia_backend','{"currency":"CNY"}','{"value_micros":1000000}')
+            ]) AS item)
+            """);
+
+        var report = await owner.GetJson<JsonElement>($"/api/_apps/{app.Id}/ltv?currency=CNY&from=2026-01-01&to=2026-02-01");
+        Assert.True(report.GetProperty("verified").GetBoolean());
+        var row = Assert.Single(report.GetProperty("data").EnumerateArray());
+        Assert.Equal(4000000m, row.GetProperty("netMicros").GetDecimal());
+        Assert.Equal(4000000m, row.GetProperty("windowValuePerIdentityMicros").GetDecimal());
+    }
+
+    [Fact]
     public async Task ReportsRespectOrderIdentityCohortsAndExclusiveEnd()
     {
         var owner = fixture.UserA;

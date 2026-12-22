@@ -341,7 +341,7 @@ with the existing build-mode selector.
 | Retention | Supported for first activity in window and UTC days 1, 7 and 30 |
 | Attribution | Partial. First observed channel within the requested range |
 | Ecommerce | Partial. Purchase and refund totals without item or transaction verification |
-| Revenue and LTV | Partial. Unverified window estimates. Verified lifetime cohorts still needed |
+| Revenue and LTV | Supported for trusted service revenue with bounded verified LTV reports. Public revenue remains an unverified estimate |
 | BigQuery or equivalent export | Partial. Raw export and aggregate JSON downloads. No scheduled replication |
 | Remote Config | Partial. Runtime and management reads support explicit environment filtering, while rollout history and a richer management UI remain future work |
 | A/B Testing | Needs implementation |
@@ -395,6 +395,8 @@ The endpoints are:
 - `GET /api/_apps/{appId}/retention`
 
 - `GET /api/_apps/{appId}/revenue-estimate` also requires `currency`, e.g. `CNY`.
+- `GET /api/_apps/{appId}/ltv` requires `currency` and reports verified lifetime
+  value from trusted service events only.
 
 Feature flags are managed with `GET /api/_flags/{appId}` and the existing create,
 update, and delete endpoints. Add `?environment=production` or another short
@@ -433,6 +435,14 @@ per identity divides net by all active identities, including non-buyers.
 Public submissions are unverified even when they claim a server source.
 The response carries `verified=false`. Keep these estimates out of accounting,
 payment decisions and verified LTV calculations.
+
+The LTV endpoint uses the same bounded date and grouping parameters as the
+revenue estimate, but filters events to the trusted `server` and
+`luotopia_backend` sources created by the OAuth service ingestion endpoint.
+It returns `verified=true`. Net value is gross purchase value minus refunds per
+identity, and `windowValuePerIdentityMicros` remains a bounded window metric.
+This endpoint does not infer future lifetime revenue from a client event or
+claim accounting-grade payment verification.
 
 The report corrections require no new schema or environment variables. Deploy
 the server and `product_report__v1.liquid` together. Revert both using the

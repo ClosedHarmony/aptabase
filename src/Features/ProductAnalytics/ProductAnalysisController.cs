@@ -119,6 +119,19 @@ public sealed class ProductAnalysisController : PartitionedController
         return Report(request, new { query.From, query.To, query.Mode, query.GroupBy, Verified = false, Data = rows.Take(100).ToArray() });
     }
 
+    [HttpGet("ltv")]
+    public async Task<IActionResult> LifetimeValue(string appId, [FromQuery] ProductAnalysisRequest request, [FromQuery] string currency, CancellationToken ct)
+    {
+        if (!await CanRead(appId)) return Forbid();
+        var (query, error) = ProductAnalysisQuery.Parse(request);
+        if (query is null) return BadRequest(error);
+        if (currency.Length != 3 || !currency.All(char.IsAsciiLetterUpper)) return BadRequest("Use a three-letter uppercase currency code.");
+        var args = await ReportArgs(appId, query, request.AudienceId, "ltv", [], ct, currency);
+        if (args is null) return NotFound();
+        var rows = await _queries.NamedQueryAsync<RevenueEstimate>("product_report__v1", args, ct);
+        return Report(request, new { query.From, query.To, query.Mode, query.GroupBy, Verified = true, Data = rows.Take(100).ToArray() });
+    }
+
     private IActionResult Report(ProductAnalysisRequest request, object result)
     {
         if (!request.Download) return Ok(result);
