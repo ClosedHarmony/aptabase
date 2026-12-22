@@ -62,7 +62,7 @@ public class QueryApiDocumentTransformer : IOpenApiDocumentTransformer
         foreach (var (path, item) in document.Paths)
         {
             if (item.Operations is null) continue;
-            if (path == "/api/v1/apps/{appId}/events")
+            if (path is "/api/v1/apps/{appId}/events" or "/api/v1/apps/{appId}/events/replay")
             {
                 item.Operations[HttpMethod.Post].Security = [Requires(document, OAuth.OAuthScopes.EventsWrite)];
                 continue;
