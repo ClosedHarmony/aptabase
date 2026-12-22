@@ -14,7 +14,8 @@ import { rectSortingStrategy, SortableContext } from "@dnd-kit/sortable";
 import { Application, useApps, useCurrentApp } from "@features/apps";
 import { IconShare } from "@tabler/icons-react";
 import { useAtomValue, useSetAtom } from "jotai/react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { dashboardWidgetsAtom, getDashboardWidgetsForAppAtom, SingleWidgetConfig } from "../../atoms/widgets-atoms";
 import { CurrentFilters } from "./CurrentFilters";
@@ -33,6 +34,7 @@ import { MainChartWidget } from "./key_metrics/MainChartWidget";
 import { AppLockedContent } from "./locked/AppLockedContent";
 import { BuildModeSelector } from "./mode/BuildModeSelector";
 import { DebugModeBanner } from "./mode/DebugModeBanner";
+import { dashboardScope, getDashboardPreference, saveDashboardPreference } from "./dashboard-preferences";
 Component.displayName = "DashboardPage";
 
 export function Component() {
@@ -64,6 +66,41 @@ function AppDashboard({ app }: { app: Application }) {
   const scope = { appId: app.id, appName: app.name, buildMode };
   const widgetsConfig = getWidgetsForApp(scope);
   const setWidgetsConfig = useSetAtom(dashboardWidgetsAtom);
+  const preferenceScope = dashboardScope(app.id, buildMode);
+  const hydratedRevision = useRef<number | undefined>();
+  const lastSaved = useRef("");
+  const preference = useQuery({
+    queryKey: ["dashboard-preferences", preferenceScope],
+    queryFn: () => getDashboardPreference(preferenceScope),
+    refetchInterval: 10000,
+  });
+
+  useEffect(() => {
+    const saved = preference.data;
+    if (!saved || saved.revision === hydratedRevision.current) return;
+    try {
+      const widgets = JSON.parse(saved.widgets);
+      if (Array.isArray(widgets)) {
+        setWidgetsConfig({ type: "replace", widgets, ...scope });
+        hydratedRevision.current = saved.revision;
+        lastSaved.current = saved.widgets;
+      }
+    } catch { /* keep the current local layout when a preference is malformed */ }
+  }, [preference.data, app.id, buildMode, setWidgetsConfig]);
+
+  useEffect(() => {
+    const serialized = JSON.stringify(widgetsConfig);
+    if (serialized === lastSaved.current) return;
+    const timer = window.setTimeout(() => {
+      void saveDashboardPreference(preferenceScope, widgetsConfig, preference.data?.revision)
+        .then((saved) => {
+          lastSaved.current = saved.widgets;
+          hydratedRevision.current = saved.revision;
+        })
+        .catch(() => undefined);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [widgetsConfig, preferenceScope, preference.data?.revision]);
   const widgetsOrder = useMemo(
     () => widgetsConfig.toSorted((wa, wb) => wa.orderIndex - wb.orderIndex).map((w) => w.id),
     [widgetsConfig]

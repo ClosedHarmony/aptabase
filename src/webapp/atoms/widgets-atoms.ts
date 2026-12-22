@@ -99,7 +99,7 @@ const EMPTY_CUSTOM_EVENTS_CHART_WIDGET: SingleWidgetConfig<EventsChartWidgetConf
 
 localStorage.removeItem("dashboard_widgets");
 
-type DashboardScope = { appId: string; appName: string; buildMode: BuildMode };
+export type DashboardScope = { appId: string; appName: string; buildMode: BuildMode };
 
 function initialLayout({ appName, buildMode }: DashboardScope): SingleWidgetConfig[] {
   if (appName.trim().toLowerCase() !== "luotopia") return DEFAULT_WIDGETS_CONFIG;
@@ -135,6 +135,7 @@ export const getDashboardWidgetsForAppAtom = atom((get) => {
 });
 
 export type UpdateDashboardWidgetsAction<T = any> =
+  | { type: "replace"; widgets: SingleWidgetConfig[]; }
   | {
       widgetId: string;
       appId: string;
@@ -166,7 +167,7 @@ export const dashboardWidgetsAtom = atom<null, [UpdateDashboardWidgetsAction & D
     const mapResult = widgetsConfig ?? {};
     const widgetsConfigArray = get(getDashboardWidgetsForAppAtom)(action);
 
-    const result = produce(widgetsConfigArray, (draft) => {
+    const result = action.type === "replace" ? action.widgets : produce(widgetsConfigArray, (draft) => {
       let widgetIndex = draft.findIndex((w) => w.id === action.widgetId);
       if (widgetIndex === -1) {
         draft.push({
@@ -227,6 +228,7 @@ export const dashboardWidgetsAtom = atom<null, [UpdateDashboardWidgetsAction & D
     set(getDashboardWidgetAtom, allConfigs);
 
     localStorage.setItem("dashboard_widgets_map", JSON.stringify(allConfigs));
+    window.dispatchEvent(new CustomEvent("aptabase-dashboard-widgets", { detail: { scope: layoutKey(action), widgets: result } }));
   }
 );
 

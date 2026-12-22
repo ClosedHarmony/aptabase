@@ -8,6 +8,9 @@ vi.mock("@features/apps", () => ({
   useApps: () => ({ buildMode: "release" }),
   useCurrentApp: () => currentApp,
 }));
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: () => ({ data: null }),
+}));
 vi.mock("../../atoms/widgets-atoms", () => ({
   dashboardWidgetsAtom: {},
   getDashboardWidgetsForAppAtom: {},

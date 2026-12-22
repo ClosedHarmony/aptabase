@@ -172,6 +172,30 @@ public class ProductAnalyticsTests(IntegrationTestsFixture fixture)
     }
 
     [Fact]
+    public async Task DashboardPreferencesPersistPerUserAndRejectForeignApps()
+    {
+        var owner = fixture.UserA;
+        var app = await owner.CreateApp(Guid.NewGuid().ToString());
+        var scope = $"{app.Id}:debug";
+        var empty = await owner.Get($"/api/_dashboard/preferences?scope={scope}");
+        Assert.Equal(HttpStatusCode.NoContent, empty.StatusCode);
+
+        var saved = await owner.Http.PutAsJsonAsync("/api/_dashboard/preferences", new
+        {
+            scope,
+            widgets = "[{\"id\":\"main-chart\",\"isDefined\":true}]",
+        });
+        saved.EnsureSuccessStatusCode();
+        var revision = (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("revision").GetInt64();
+
+        var loaded = await owner.GetJson<JsonElement>($"/api/_dashboard/preferences?scope={scope}");
+        Assert.Equal(revision, loaded.GetProperty("revision").GetInt64());
+        Assert.Contains("main-chart", loaded.GetProperty("widgets").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await fixture.UserB.Get($"/api/_dashboard/preferences?scope={scope}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.Http.PutAsJsonAsync("/api/_dashboard/preferences", new { scope, widgets = "{}" })).StatusCode);
+    }
+
+    [Fact]
     public async Task ReportsRespectOrderIdentityCohortsAndExclusiveEnd()
     {
         var owner = fixture.UserA;
