@@ -23,7 +23,7 @@ public sealed class DashboardPreferencesController : Controller
 
     public DashboardPreferencesController(IDbContext db) => _db = db;
 
-    [HttpGet("/_dashboard/preferences")]
+    [HttpGet("/api/_dashboard/preferences")]
     public async Task<IActionResult> Get([FromQuery] string scope, CancellationToken cancellationToken)
     {
         var user = this.GetCurrentUserIdentity();
@@ -36,7 +36,7 @@ public sealed class DashboardPreferencesController : Controller
         return row is null ? NoContent() : Ok(row);
     }
 
-    [HttpPut("/_dashboard/preferences")]
+    [HttpPut("/api/_dashboard/preferences")]
     public async Task<IActionResult> Put([FromBody] DashboardPreferencesRequest request, CancellationToken cancellationToken)
     {
         var user = this.GetCurrentUserIdentity();
