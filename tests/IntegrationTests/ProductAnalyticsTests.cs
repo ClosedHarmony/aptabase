@@ -141,6 +141,37 @@ public class ProductAnalyticsTests(IntegrationTestsFixture fixture)
     }
 
     [Fact]
+    public async Task ExperimentReportCalculatesVariantRatesAndMarksSmallSamples()
+    {
+        var owner = fixture.UserA;
+        var app = await owner.CreateApp(Guid.NewGuid().ToString());
+        (await owner.Post("/api/_flags", new { appId = app.Id, key = "ab_layout", value = "enabled", environment = "development" })).EnsureSuccessStatusCode();
+        var db = fixture.GetService<ClickHouseConnection>();
+        await db.ExecuteAsync($$"""
+            INSERT INTO events (app_id,timestamp,ttl,installation_id,event_name,session_id)
+            SELECT '{{app.Id}}',toDateTime('2026-01-01') + item.1,now()+INTERVAL 1 DAY,item.2,item.3,item.4
+            FROM (SELECT arrayJoin([
+                (0,'c1','ab_layout_control','s1'), (1,'c1','purchase','s1'),
+                (2,'c2','ab_layout_control','s2'),
+                (3,'t1','ab_layout_test','s3'), (4,'t1','purchase','s3'),
+                (5,'t2','ab_layout_test','s4'), (6,'t2','purchase','s4'),
+                (7,'t3','ab_layout_test','s5')
+            ]) AS item)
+            """);
+
+        var report = await owner.GetJson<JsonElement>($"/api/_apps/{app.Id}/experiments/layout/report?conversionEvent=purchase&from=2026-01-01&to=2026-02-01");
+        var analysis = report.GetProperty("analysis");
+        Assert.Equal(2, analysis.GetProperty("controlIdentities").GetInt32());
+        Assert.Equal(1, analysis.GetProperty("controlConverted").GetInt32());
+        Assert.Equal(3, analysis.GetProperty("testIdentities").GetInt32());
+        Assert.Equal(2, analysis.GetProperty("testConverted").GetInt32());
+        Assert.Equal(0.5, analysis.GetProperty("controlRate").GetDouble());
+        Assert.Equal(2d / 3, analysis.GetProperty("testRate").GetDouble(), 5);
+        Assert.False(analysis.GetProperty("sufficientSample").GetBoolean());
+        Assert.False(analysis.GetProperty("statisticallySignificant").GetBoolean());
+    }
+
+    [Fact]
     public async Task ReportsRespectOrderIdentityCohortsAndExclusiveEnd()
     {
         var owner = fixture.UserA;

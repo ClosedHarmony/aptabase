@@ -19,7 +19,20 @@ base AS (
      WHERE timestamp >= '{{date_from}}' AND timestamp < '{{date_to}}' AND identity_key != ''
        {% if report == 'ltv' %}AND source IN ('server', 'luotopia_backend'){% endif %}
  )
- {% if report == 'revenue' or report == 'ltv' %}
+ {% if report == 'experiment' %}
+ SELECT e.variant AS `Group`, uniqExact(e.identity_key) AS Identities,
+        uniqExactIf(e.identity_key, b.event_name = names[3] AND b.timestamp >= e.exposed_at) AS Converted
+ FROM (
+     SELECT identity_key,
+            argMinIf(event_name, timestamp, event_name IN (names[1], names[2])) AS variant,
+            minIf(timestamp, event_name IN (names[1], names[2])) AS exposed_at
+     FROM base
+     GROUP BY identity_key
+     HAVING variant IN (names[1], names[2])
+ ) e
+ LEFT JOIN base b ON b.identity_key = e.identity_key
+ GROUP BY e.variant ORDER BY e.variant LIMIT 2
+ {% elsif report == 'revenue' or report == 'ltv' %}
 SELECT segment AS `Group`, '{{currency}}' AS Currency, count() AS Identities,
        countIf(gross > 0) AS Buyers, sum(gross) AS GrossMicros, sum(refunds) AS RefundMicros
 FROM (

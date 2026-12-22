@@ -342,6 +342,7 @@ with the existing build-mode selector.
 | Attribution | Partial. First observed channel within the requested range |
 | Ecommerce | Partial. Purchase and refund totals without item or transaction verification |
 | Revenue and LTV | Supported for trusted service revenue with bounded verified LTV reports. Public revenue remains an unverified estimate |
+| Experiment analysis | Partial. 50/50 SDK exposure events and bounded two-proportion significance reports are supported. Allocation management and sequential testing remain future work |
 | BigQuery or equivalent export | Partial. Raw export and aggregate JSON downloads. No scheduled replication |
 | Remote Config | Partial. Runtime and management reads support explicit environment filtering, while rollout history and a richer management UI remain future work |
 | A/B Testing | Needs implementation |
@@ -397,6 +398,12 @@ The endpoints are:
 - `GET /api/_apps/{appId}/revenue-estimate` also requires `currency`, e.g. `CNY`.
 - `GET /api/_apps/{appId}/ltv` requires `currency` and reports verified lifetime
   value from trusted service events only.
+- `GET /api/_apps/{appId}/experiments/{name}/report` requires
+  `conversionEvent` and evaluates the SDK's `ab_<name>_control` and
+  `ab_<name>_test` exposure events. It returns variant counts, conversion rates,
+  absolute and relative differences, a two-sided normal-approximation p-value,
+  and `sufficientSample`. Significance is reported only when both variants have
+  at least 30 exposed identities and at least one conversion exists overall.
 
 Feature flags are managed with `GET /api/_flags/{appId}` and the existing create,
 update, and delete endpoints. Add `?environment=production` or another short
