@@ -4,6 +4,7 @@ import { formatNumber } from "@fns/format-number";
 import { IconClick, IconClock, IconDeviceDesktop, IconDevices, IconMap, IconUser } from "@tabler/icons-react";
 import { useNavigate } from "react-router-dom";
 import { OSIcon } from "../dashboard/icons/os";
+import { osLabel } from "../dashboard/OS";
 import { LiveRecentSession } from "../query";
 
 export type SessionStartEndDateFilters = {
@@ -123,8 +124,8 @@ export function SessionsGridDisplay(props: Props) {
                   </td>
                   <td className="whitespace-nowrap px-3 py-4 text-sm">
                     <div className="flex items-center gap-2">
-                      <span>
-                        {session.osName} {session.osVersion}
+                      <span title={session.osVersion}>
+                        {osLabel(session.osName, session.osVersion)}
                       </span>
                       <OSIcon name={session.osName} className="h-5 w-5" />
                     </div>

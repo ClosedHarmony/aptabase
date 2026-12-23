@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { OSIcon } from "./dashboard/icons/os";
+import { osLabel } from "./dashboard/OS";
 import { SessionTimeline } from "./liveview/timeline";
 
 Component.displayName = "LiveSessionDetailsPage";
@@ -87,7 +88,7 @@ export function Component() {
               <div className="flex gap-2 items-center">
                 <OSIcon name={data.osName} className="h-5 w-5" />
                 <span>
-                  {data.osName} {data.osVersion}
+                  <span title={data.osVersion}>{osLabel(data.osName, data.osVersion)}</span>
                 </span>
               </div>
             </div>

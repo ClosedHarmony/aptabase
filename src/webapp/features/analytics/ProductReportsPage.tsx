@@ -2,6 +2,7 @@ import { Button } from "@components/Button";
 import { Page, PageHeading } from "@components/Page";
 import { useApps, useCurrentApp } from "@features/apps";
 import { BuildModeSelector } from "./mode/BuildModeSelector";
+import { osLabel } from "./dashboard/OS";
 import { api } from "@fns/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -223,7 +224,7 @@ function Reports({ base, owner }: { base: string; owner: boolean }) {
             </a>
           </div>
           {rows.length ? (
-            <ReportTable kind={kind} rows={rows} until={until} />
+            <ReportTable kind={kind} rows={rows} until={until} group={group} />
           ) : (
             <p>No matching activity in this period.</p>
           )}
@@ -234,7 +235,7 @@ function Reports({ base, owner }: { base: string; owner: boolean }) {
   );
 }
 
-function ReportTable({ kind, rows, until }: { kind: string; rows: Row[]; until: number }) {
+function ReportTable({ kind, rows, until, group }: { kind: string; rows: Row[]; until: number; group: string }) {
   const retention = kind === "retention";
   const funnel = kind === "funnels";
   const headers = retention
@@ -278,7 +279,7 @@ function ReportTable({ kind, rows, until }: { kind: string; rows: Row[]; until: 
                 : [r.total, r.users, percent(r.rate)];
             return (
               <tr key={i} className="border-t hover:bg-muted/50">
-                <td className="p-3 text-left">{r.group || "Unknown"}</td>
+                <td className="p-3 text-left">{group === "platform" ? osLabel(r.group) : r.group || "Unknown"}</td>
                 {cells.map((cell, index) => (
                   <td key={index} className="p-3">
                     {cell}

@@ -1,5 +1,6 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@components/Dialog";
 import { LoadingState } from "@components/LoadingState";
+import { osLabel } from "../dashboard/OS";
 import { useApps } from "@features/apps";
 import { IconCheck, IconCopy } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
@@ -128,12 +129,12 @@ export function ErrorDetailModal({ appId, errorId, open, onClose }: ErrorDetailM
                 <div className="space-y-2 text-sm">
                   <div className="grid grid-cols-4 gap-2">
                     <span className="text-muted-foreground">Platform:</span>
-                    <span className="col-span-3">{error.platform}</span>
+                    <span className="col-span-3">{osLabel(error.platform)}</span>
                   </div>
                   <div className="grid grid-cols-4 gap-2">
                     <span className="text-muted-foreground">OS:</span>
                     <span className="col-span-3">
-                      {error.osName} {error.osVersion}
+                      <span title={error.osVersion}>{osLabel(error.osName, error.osVersion)}</span>
                     </span>
                   </div>
                   <div className="grid grid-cols-4 gap-2">

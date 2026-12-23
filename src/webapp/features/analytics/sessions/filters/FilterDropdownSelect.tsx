@@ -7,6 +7,7 @@ type Props = {
   placeholder?: string;
   onValueChange: (value: string | undefined) => void;
   data: TopNQueryChildrenProps;
+  renderOption?: (name: string) => React.ReactNode;
 };
 
 export function FilterDropdownSelect(props: Props) {
@@ -30,8 +31,8 @@ export function FilterDropdownSelect(props: Props) {
       </SelectTrigger>
       <SelectContent className="max-h-[410px] overflow-y-auto">
         {options.map((option) => (
-          <SelectItem key={option.value} value={option.name}>
-            {option.name || "Unknown"}
+          <SelectItem key={option.name} value={option.name}>
+            {props.renderOption?.(option.name) ?? option.name}
           </SelectItem>
         ))}
       </SelectContent>

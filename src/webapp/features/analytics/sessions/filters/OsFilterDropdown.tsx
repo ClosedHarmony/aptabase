@@ -1,4 +1,5 @@
 import { topOperatingSystem } from "@features/analytics/query";
+import { OS } from "../../dashboard/OS";
 import { useAtom } from "jotai";
 import { useEffect } from "react";
 import { atomWithSearchParam } from "../../../../atoms/location-atoms";
@@ -24,7 +25,8 @@ export function OsFilterDropdown(props: Props) {
   return (
     <FilterDropdownQuery appId={props.appId} queryKey={"sessions-os-dropdown"} query={topOperatingSystem}>
       {(data) => (
-        <FilterDropdownSelect value={selectedOs} onValueChange={setSelectedOs} data={data} placeholder="Select OS" />
+        <FilterDropdownSelect value={selectedOs} onValueChange={setSelectedOs} data={data} placeholder="Select OS"
+          renderOption={(name) => <OS name={name} />} />
       )}
     </FilterDropdownQuery>
   );

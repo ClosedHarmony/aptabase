@@ -1,4 +1,5 @@
 import { OSIcon } from "@features/analytics/dashboard/icons/os";
+import { osLabel } from "../dashboard/OS";
 import { CountryFlag, CountryName } from "@features/geo";
 import { formatTime } from "@fns/format-date";
 import { formatNumber } from "@fns/format-number";
@@ -48,7 +49,7 @@ export function SessionHeaderCard(props: Props) {
       <div className="flex gap-1 items-center">
         <OSIcon name={osName} className="h-4 w-4" />
         <div>
-          {osName} {osVersion}
+          <span title={osVersion}>{osLabel(osName, osVersion)}</span>
         </div>
       </div>
     </div>

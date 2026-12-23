@@ -18,6 +18,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { dateFilterValuesAtom } from "../../../atoms/date-atoms";
 import { OSIcon } from "../dashboard/icons/os";
+import { osLabel } from "../dashboard/OS";
 import { DateFilterContainer } from "../date-filters/DateFilterContainer";
 import { OsFilterDropdown } from "../sessions/filters/OsFilterDropdown";
 import { ErrorDetailModal } from "./ErrorDetailModal";
@@ -294,7 +295,7 @@ export function ErrorsList({ appId }: ErrorsListProps) {
                       <td className="whitespace-nowrap px-3 py-4 text-sm">
                         <div className="flex items-center gap-2">
                           <span>
-                            {error.osName} {error.osVersion}
+                            {osLabel(error.osName, error.osVersion)}
                           </span>
                           <OSIcon name={error.osName} className="h-5 w-5" />
                         </div>

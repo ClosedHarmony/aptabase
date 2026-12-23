@@ -22,6 +22,7 @@ export function OSIcon(props: Props) {
     return <IconApple className={props.className} />;
   }
   if (lcName === "fedora") lcName = "fedoralinux"
+  if (lcName === "openharmony" || lcName === "ohos") lcName = "harmonyos";
   const imageUrl = getOperatingSystemImageUrl(lcName);
   if (!imageUrl) {
     return <Icon3dCubeSphere className={props.className} />;

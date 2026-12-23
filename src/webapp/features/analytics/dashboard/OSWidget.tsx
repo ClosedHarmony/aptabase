@@ -1,7 +1,7 @@
 import { useSearchParams } from "react-router-dom";
 import { TopNDataContainer } from "./TopNDataContainer";
 import { topOSVersions, topOperatingSystem } from "../query";
-import { OS } from "./OS";
+import { OS, osVersionLabel } from "./OS";
 import { TopNChart } from "./TopNChart";
 import { TopNTitle } from "./TopNTitle";
 
@@ -20,6 +20,7 @@ export function OSWidget(props: Props) {
           <TopNChart
             {...data}
             id="osversions"
+            renderRow={({ name }) => name ? <span title={name}>{osVersionLabel(osName, name)}</span> : <i>Empty</i>}
             key="osversions"
             title={
               <TopNTitle backProperty="osName">
