@@ -118,6 +118,7 @@ public class AuthController : Controller
         if (user is null)
             return NotFound();
 
+        user.Role = identity.Role;
         return Ok(user);
     }
 

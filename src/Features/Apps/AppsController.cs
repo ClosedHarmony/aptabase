@@ -90,7 +90,9 @@ public class AppsController : Controller
 
         var apps = await _db.Connection.QueryAsync<Application>(
             @"SELECT a.id, a.name, a.icon_path, a.app_key, 
-                     a.owner_id = @userId AS has_ownership, a.has_events, 
+                     a.owner_id = @userId AS has_ownership,
+                     (@isSuperAdmin OR a.owner_id = @userId) AS can_manage_settings,
+                     a.has_events,
                      u.lock_reason
               FROM apps a
               LEFT JOIN app_shares s
@@ -100,7 +102,13 @@ public class AppsController : Controller
                WHERE (@isAdministrator OR a.owner_id = @userId OR s.email = @userEmail)
               AND a.deleted_at IS NULL
                GROUP BY a.id, a.name, a.icon_path, a.app_key, u.lock_reason
-               ORDER by a.name", new { userId = user.Id, userEmail = user.Email, isAdministrator = user.Role is "admin" or "superadmin" });
+               ORDER by a.name", new
+               {
+                   userId = user.Id,
+                   userEmail = user.Email,
+                   isAdministrator = user.Role is "admin" or "superadmin",
+                   isSuperAdmin = user.Role is "superadmin"
+               });
               
         return Ok(apps);
     }
@@ -143,7 +151,9 @@ public class AppsController : Controller
 
         var app = await _db.Connection.QueryFirstOrDefaultAsync<Application>(
             @"SELECT a.id, a.name, a.icon_path, a.app_key, 
-                     a.owner_id = @userId as has_ownership, a.has_events,
+                      a.owner_id = @userId as has_ownership,
+                      (@isSuperAdmin OR a.owner_id = @userId) AS can_manage_settings,
+                      a.has_events,
                      u.lock_reason
               FROM apps a
               LEFT JOIN app_shares s
@@ -155,7 +165,7 @@ public class AppsController : Controller
               AND a.deleted_at IS NULL
               GROUP BY a.id, a.name, a.icon_path, a.app_key, u.lock_reason
               ORDER by a.name",
-             new { appId, userId = user.Id, userEmail = user.Email, isAdministrator = user.Role is "admin" or "superadmin" }
+              new { appId, userId = user.Id, userEmail = user.Email, isAdministrator = user.Role is "admin" or "superadmin", isSuperAdmin = user.Role is "superadmin" }
         );
 
         return Ok(app);
@@ -526,15 +536,17 @@ public class AppsController : Controller
     {
         var user = this.GetCurrentUserIdentity();
         return await _db.Connection.QueryFirstOrDefaultAsync<Application>(
-            @"SELECT a.id, a.name, a.icon_path, a.app_key, true as has_ownership, 
-                     a.has_events, u.lock_reason
+            @"SELECT a.id, a.name, a.icon_path, a.app_key,
+                     (a.owner_id = @userId) AS has_ownership,
+                     (@isSuperAdmin OR a.owner_id = @userId) AS can_manage_settings,
+                      a.has_events, u.lock_reason
               FROM apps a
               INNER JOIN users u
               ON u.id = a.owner_id
               WHERE a.id = @appId
-              AND a.owner_id = @userId
+              AND (@isSuperAdmin OR a.owner_id = @userId)
               AND a.deleted_at IS NULL",
-            new { appId, userId = user.Id }
+            new { appId, userId = user.Id, isSuperAdmin = user.Role is "superadmin" }
         );
     }
 }

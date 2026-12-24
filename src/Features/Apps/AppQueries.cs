@@ -11,6 +11,7 @@ public class Application
     public string IconPath { get; set; } = "";
     public bool HasEvents { get; set; } = false;
     public bool HasOwnership { get; set; } = false;
+    public bool CanManageSettings { get; set; } = false;
     public char? LockReason { get; set; }
     // 'S' hides the dashboard, 'H' also drops incoming events, see LockLevel. Read by ingestion
     // only, and left out of API responses.

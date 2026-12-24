@@ -8,6 +8,7 @@ public class UserAccount
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Email { get; set; } = "";
+    public string Role { get; set; } = "";
     public string AvatarUrl => GetAvatarUrl();
     public char? LockReason { get; set; }
 
@@ -21,6 +22,7 @@ public class UserAccount
         Id = identity.Id;
         Name = identity.Name;
         Email = identity.Email;
+        Role = identity.Role;
     }
 
     private static MD5 md5 = MD5.Create();

@@ -13,7 +13,7 @@ import { useAppApiUsage, useServiceClients } from "./query-api";
 Component.displayName = "SettingsPage";
 export function Component() {
   const app = useCurrentApp();
-  const isOwner = !!app?.hasOwnership;
+  const canManageSettings = !!app && (app.hasOwnership || !!app.canManageSettings);
 
   // ?tab=api-access&section=agents links straight to a section of the API access tab
   const [params] = useSearchParams();
@@ -22,13 +22,13 @@ export function Component() {
 
   // Both resolve to null when the query API is switched off on the server
   const usage = useAppApiUsage(app?.id);
-  const clients = useServiceClients(app?.id, isOwner);
+  const clients = useServiceClients(app?.id, canManageSettings);
 
   if (!app) return <Navigate to="/" />;
 
   // API access is the only section a shared user can see. Without it there is
   // nothing to show, so the page behaves as it always did for non-owners.
-  if (!isOwner) {
+  if (!canManageSettings) {
     if (usage.isLoading) return <LoadingState />;
     if (!usage.data) return <Navigate to="/" />;
 

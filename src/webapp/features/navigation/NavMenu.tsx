@@ -23,7 +23,8 @@ export function NavMenu(props: { onNavigation?: VoidFunction }) {
   // which exists when the query API is switched on. Owners need no lookup.
   const isSharedApp = !!currentApp && !currentApp.hasOwnership;
   const { data: apiUsage } = useAppApiUsage(currentApp?.id, isSharedApp);
-  const canOpenSettings = !!currentApp && (currentApp.hasOwnership || !!apiUsage);
+  const canManageSettings = !!currentApp && (currentApp.hasOwnership || !!currentApp.canManageSettings);
+  const canOpenSettings = !!currentApp && (canManageSettings || !!apiUsage);
 
   return (
     <div className="flex flex-col h-full justify-between">
@@ -70,7 +71,7 @@ export function NavMenu(props: { onNavigation?: VoidFunction }) {
           <NavItem
             label="Settings"
             disabled={!canOpenSettings}
-            disabledReason={isSharedApp ? "Settings are available only to application owners" : undefined}
+            disabledReason={isSharedApp && !apiUsage ? "Settings are available only to application owners" : undefined}
             href={`/${currentApp?.id}/settings`}
             icon={IconSettings}
             onNavigation={props.onNavigation}

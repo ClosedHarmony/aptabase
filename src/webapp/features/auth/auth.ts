@@ -6,6 +6,7 @@ export type UserAccount = {
   name: string;
   email: string;
   avatarUrl: string;
+  role: string;
 };
 
 export type OAuthProviders = {
