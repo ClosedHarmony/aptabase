@@ -6,7 +6,6 @@ import {
   IconActivityHeartbeat,
   IconAlertTriangle,
   IconCloudDownload,
-  IconCode,
   IconGraph,
   IconLayoutGrid,
   IconSettings,
@@ -66,13 +65,6 @@ export function NavMenu(props: { onNavigation?: VoidFunction }) {
             disabled={!currentApp || !!currentApp.lockReason}
             href={`/${currentApp?.id}/export`}
             icon={IconCloudDownload}
-            onNavigation={props.onNavigation}
-          />
-          <NavItem
-            label="Instructions"
-            disabled={!currentApp}
-            href={`/${currentApp?.id}/instructions`}
-            icon={IconCode}
             onNavigation={props.onNavigation}
           />
           <NavItem

@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import { isSupportEnabled } from "@features/env";
 import { ContactUsLink } from "@features/support";
 import { PingSignal } from "@components/PingSignal";
@@ -6,11 +5,7 @@ import { useCurrentApp } from "@features/apps";
 import { IconCopy, IconCheck } from "@tabler/icons-react";
 import { useState } from "react";
 
-type Props = {
-  appId: string;
-};
-
-export function WaitingForEventsContent(props: Props) {
+export function WaitingForEventsContent() {
   const app = useCurrentApp();
   const [justCopied, setJustCopied] = useState(false);
 
@@ -41,13 +36,7 @@ export function WaitingForEventsContent(props: Props) {
           </div>
         </div>
       )}
-      <p className="text-center text-muted-foreground mx-14">
-        Install an{" "}
-        <Link to={`/${props.appId}/instructions`} className="text-foreground underline">
-          Aptabase SDK
-        </Link>{" "}
-        on your app to get started.
-      </p>
+      <p className="text-center text-muted-foreground mx-14">Install an Aptabase SDK on your app to get started.</p>
       <PingSignal color="success" />
       {isSupportEnabled && (
         <div className="w-full space-y-4">

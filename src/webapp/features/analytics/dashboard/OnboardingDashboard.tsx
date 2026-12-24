@@ -24,7 +24,7 @@ export function OnboardingDashboard(props: Props) {
 
   return (
     <TeaserDashboardContainer app={props.app}>
-      <WaitingForEventsContent appId={props.app.id} />
+      <WaitingForEventsContent />
     </TeaserDashboardContainer>
   );
 }
