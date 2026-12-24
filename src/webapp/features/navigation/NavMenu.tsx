@@ -23,7 +23,7 @@ export function NavMenu(props: { onNavigation?: VoidFunction }) {
   // which exists when the query API is switched on. Owners need no lookup.
   const isSharedApp = !!currentApp && !currentApp.hasOwnership;
   const { data: apiUsage } = useAppApiUsage(currentApp?.id, isSharedApp);
-  const canManageSettings = !!currentApp && (currentApp.hasOwnership || !!currentApp.canManageSettings);
+  const canManageSettings = !!currentApp?.canManageSettings;
   const canOpenSettings = !!currentApp && (canManageSettings || !!apiUsage);
 
   return (

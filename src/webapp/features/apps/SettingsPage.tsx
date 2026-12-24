@@ -13,7 +13,7 @@ import { useAppApiUsage, useServiceClients } from "./query-api";
 Component.displayName = "SettingsPage";
 export function Component() {
   const app = useCurrentApp();
-  const canManageSettings = !!app && (app.hasOwnership || !!app.canManageSettings);
+  const canManageSettings = !!app?.canManageSettings;
 
   // ?tab=api-access&section=agents links straight to a section of the API access tab
   const [params] = useSearchParams();
