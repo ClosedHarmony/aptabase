@@ -146,7 +146,7 @@ function initialLayout({ appName, buildMode }: DashboardScope): SingleWidgetConf
     properties: { selectedEventNames },
   }));
   const [custom, main, ...rest] = DEFAULT_WIDGETS_CONFIG;
-  return [main, ...presets, ...rest, custom].map((widget, orderIndex) => ({ ...widget, orderIndex }));
+  return orderLuotopiaWidgets([main, ...presets, ...rest, custom]);
 }
 
 // Existing browser layouts remain the release layout. Debug gets a separate copy of its defaults.
@@ -194,12 +194,34 @@ function ensureBuiltInWidgets(widgets: SingleWidgetConfig[], scope: DashboardSco
       isDefined: true,
     },
   ];
-  return builtIns.reduce(
+  const result = builtIns.reduce(
     (result, widget) => result.some((item) => item.id === widget.id || item.type === widget.type)
       ? result
       : [...result, widget],
     migrated
   );
+  return scope.appName.trim().toLowerCase() === "luotopia" ? orderLuotopiaWidgets(result) : result;
+}
+
+function orderLuotopiaWidgets(widgets: SingleWidgetConfig[]): SingleWidgetConfig[] {
+  const preferredOrder = [
+    "main-chart",
+    "events-chart",
+    "country",
+    "city",
+    "routes",
+    "session-duration",
+    "os",
+    "event",
+    "version",
+  ];
+  const rank = (widget: SingleWidgetConfig) => {
+    const index = preferredOrder.indexOf(widget.id);
+    return index >= 0 ? index : preferredOrder.length;
+  };
+  return widgets
+    .toSorted((a, b) => rank(a) - rank(b) || a.orderIndex - b.orderIndex)
+    .map((widget, orderIndex) => ({ ...widget, orderIndex }));
 }
 
 export type UpdateDashboardWidgetsAction<T = any> =
