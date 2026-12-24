@@ -7,11 +7,13 @@ public readonly struct GeoLocation
 {
     public readonly string CountryCode { get; init; }
     public readonly string RegionName { get; init; }
+    public readonly string City { get; init; }
 
     public static GeoLocation Empty => new()
     {
         CountryCode = "",
-        RegionName = ""
+        RegionName = "",
+        City = ""
     };
 }
 

@@ -31,6 +31,7 @@ public readonly struct TrackingEvent
     public readonly string SdkVersion { get; init; }
     public readonly string CountryCode { get; init; }
     public readonly string RegionName { get; init; }
+    public readonly string City { get; init; }
     public readonly string StringProps { get; init; }
     public readonly string NumericProps { get; init; }
     public readonly string UserProperties { get; init; }

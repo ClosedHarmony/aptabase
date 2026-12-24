@@ -67,7 +67,7 @@ public readonly struct EventRow
         SdkVersion = e.SdkVersion;
         CountryCode = e.CountryCode;
         RegionName = e.RegionName;
-        City = "";
+        City = e.City;
         StringProps = e.StringProps;
         NumericProps = e.NumericProps;
         UserProperties = e.UserProperties;
@@ -101,7 +101,7 @@ public readonly struct EventRow
         WriteProperty(writer, "sdkVersion", SdkVersion);
         WriteProperty(writer, "countryCode", CountryCode);
         WriteProperty(writer, "regionName", RegionName);
-        WriteProperty(writer, "city", "");
+        WriteProperty(writer, "city", City);
         WriteProperty(writer, "stringProps", StringProps);
         WriteProperty(writer, "numericProps", NumericProps);
         WriteProperty(writer, "userProperties", UserProperties);

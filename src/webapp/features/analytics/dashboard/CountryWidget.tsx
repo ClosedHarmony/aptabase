@@ -1,6 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import { TopNDataContainer } from "./TopNDataContainer";
-import { topCountries, topRegions } from "../query";
+import { topCities, topCountries, topRegions } from "../query";
 import { Country } from "./Country";
 import { TopNChart } from "./TopNChart";
 import { TopNTitle } from "./TopNTitle";
@@ -15,22 +15,23 @@ export function CountryWidget(props: Props) {
 
   if (countryCode) {
     return (
-      <TopNDataContainer appId={props.appId} queryName="top-regions" query={topRegions}>
-        {(data) => (
-          <TopNChart
-            {...data}
-            id="regions"
-            key="regions"
-            title={
-              <TopNTitle backProperty="countryCode">
-                <Country countryCode={countryCode} />
-              </TopNTitle>
-            }
-            defaultFormat="percentage"
-            valueLabel="Sessions"
-          />
-        )}
-      </TopNDataContainer>
+      <div className="grid gap-6">
+        <TopNDataContainer appId={props.appId} queryName="top-regions" query={topRegions}>
+          {(data) => (
+            <TopNChart
+              {...data}
+              id="regions"
+              key="regions"
+              title={<TopNTitle backProperty="countryCode"><Country countryCode={countryCode} /></TopNTitle>}
+              defaultFormat="percentage"
+              valueLabel="Sessions"
+            />
+          )}
+        </TopNDataContainer>
+        <TopNDataContainer appId={props.appId} queryName="top-cities" query={topCities}>
+          {(data) => <TopNChart {...data} id="cities" key="cities" title="Cities" defaultFormat="percentage" valueLabel="Sessions" />}
+        </TopNDataContainer>
+      </div>
     );
   }
 

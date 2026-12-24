@@ -26,7 +26,8 @@ public class CloudGeoClient : GeoIPClient
         return new GeoLocation
         {
             CountryCode = countryCode ?? "",
-            RegionName = regionName ?? ""
+            RegionName = regionName ?? "",
+            City = ""
         };
     }
 

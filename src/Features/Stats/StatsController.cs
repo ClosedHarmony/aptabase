@@ -268,6 +268,12 @@ public class StatsController : Controller
         return await TopN("region_name", body.Granularity ?? GranularityEnum.Hour, TopNValue.UniqueSessions, body, cancellationToken);
     }
 
+    [HttpGet("/api/_stats/top-cities")]
+    public async Task<IActionResult> TopCities([FromQuery] QueryParams body, CancellationToken cancellationToken)
+    {
+        return await TopN("city", body.Granularity ?? GranularityEnum.Hour, TopNValue.UniqueSessions, body, cancellationToken);
+    }
+
     [HttpGet("/api/_stats/top-events")]
     public async Task<IActionResult> TopEvents([FromQuery] QueryParams body, CancellationToken cancellationToken)
     {

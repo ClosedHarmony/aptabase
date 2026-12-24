@@ -34,6 +34,10 @@ export function topRegions(params: QueryParams): Promise<TopNItem[]> {
   return api.get<TopNItem[]>(`/_stats/top-regions`, params);
 }
 
+export function topCities(params: QueryParams): Promise<TopNItem[]> {
+  return api.get<TopNItem[]>(`/_stats/top-cities`, params);
+}
+
 export function topOperatingSystem(params: QueryParams): Promise<TopNItem[]> {
   return api.get<TopNItem[]>(`/_stats/top-operatingsystems`, params);
 }
