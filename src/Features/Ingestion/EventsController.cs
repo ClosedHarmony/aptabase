@@ -147,7 +147,7 @@ public class EventsController : Controller
         var remembered = new List<EventBody>(events.Length);
         foreach (var eventBody in events)
             if (await _trustedEventStore.RememberAsync(appId, source, eventBody, ct)) remembered.Add(eventBody);
-        var rows = remembered.Select(e => NewTrackingEvent(appId, "", "", ip, "service", e) with { Source = source }).ToArray();
+        var rows = remembered.Select(e => NewTrackingEvent(appId, "", "", "", ip, "service", e) with { Source = source }).ToArray();
         return Admit(appId, ip, rows);
     }
 
@@ -165,7 +165,7 @@ public class EventsController : Controller
             ? "luotopia_backend" : "server";
         var stored = await _trustedEventStore.LoadAsync(appId, source, eventIds, ct);
         var ip = HttpContext.ResolveClientIpAddress();
-        var rows = stored.Select(e => NewTrackingEvent(appId, "", "", ip, "service", e) with { Source = source }).ToArray();
+        var rows = stored.Select(e => NewTrackingEvent(appId, "", "", "", ip, "service", e) with { Source = source }).ToArray();
         return Admit(appId, ip, rows);
     }
 
