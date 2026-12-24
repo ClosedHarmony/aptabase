@@ -8,13 +8,15 @@ namespace Aptabase.Features.GeoIP;
 public class DatabaseGeoClient : GeoIPClient
 {
     private readonly DatabaseReader _db;
-    private readonly Searcher _cityDb;
+    private readonly Searcher _cityDbV4;
+    private readonly Searcher _cityDbV6;
 
     public DatabaseGeoClient(EnvSettings env)
         : base(env)
     {
         _db = new DatabaseReader(Path.Combine(env.EtcDirectoryPath, "geoip/GeoLite2-Country.mmdb"));
-        _cityDb = new Searcher(CachePolicy.Content, Path.Combine(env.EtcDirectoryPath, "geoip/ip2region_v4.xdb"));
+        _cityDbV4 = new Searcher(CachePolicy.Content, Path.Combine(env.EtcDirectoryPath, "geoip/ip2region_v4.xdb"));
+        _cityDbV6 = new Searcher(CachePolicy.Content, Path.Combine(env.EtcDirectoryPath, "geoip/ip2region_v6.xdb"));
     }
 
     public override GeoLocation GetClientLocation(HttpContext httpContext)
@@ -29,9 +31,12 @@ public class DatabaseGeoClient : GeoIPClient
             var countryCode = _db.TryCountry(ip, out var country)
                 ? country?.Country?.IsoCode?.ToUpper() ?? ""
                 : "";
-            var city = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
-                ? ParseIp2Region(_cityDb.Search(address), countryCode)
-                : GeoLocation.Empty;
+            var city = address.AddressFamily switch
+            {
+                System.Net.Sockets.AddressFamily.InterNetwork => ParseIp2Region(_cityDbV4.Search(address), countryCode),
+                System.Net.Sockets.AddressFamily.InterNetworkV6 => ParseIp2Region(_cityDbV6.Search(address), countryCode),
+                _ => GeoLocation.Empty
+            };
 
             return new GeoLocation
             {
