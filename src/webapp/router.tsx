@@ -3,11 +3,13 @@ import { AuthProvider } from "@features/auth";
 import { createBrowserRouter } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AuthenticationLayout, ConsoleLayout } from "./layout";
+import { RouteErrorPage } from "./components/RouteErrorPage";
 
 const router = createBrowserRouter([
   {
     path: "/auth",
     element: <AuthenticationLayout />,
+    errorElement: <RouteErrorPage />,
     children: [
       {
         index: true,
@@ -23,6 +25,7 @@ const router = createBrowserRouter([
     // Outside the console layout: no sidebar, and the page handles being signed out itself
     path: "/oauth/consent",
     element: <AuthenticationLayout />,
+    errorElement: <RouteErrorPage />,
     children: [
       {
         index: true,
@@ -32,6 +35,7 @@ const router = createBrowserRouter([
   },
   {
     path: "/",
+    errorElement: <RouteErrorPage />,
     element: (
       <>
         <AuthProvider>

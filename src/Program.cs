@@ -289,8 +289,19 @@ public partial class Program
              await next();
          });
          app.UseQueryApi();
-        app.MapControllers();
-        app.UseResponseCaching();
+         app.MapControllers();
+         app.Map("/api/{**rest}", async (HttpContext context) =>
+         {
+             context.Response.StatusCode = StatusCodes.Status404NotFound;
+             await context.Response.WriteAsJsonAsync(new
+             {
+                 error = "not_found",
+                 message = "The requested API endpoint was not found.",
+                 status = StatusCodes.Status404NotFound,
+                 traceId = context.TraceIdentifier,
+             });
+         });
+         app.UseResponseCaching();
 
         if (appEnv.IsProduction)
         {

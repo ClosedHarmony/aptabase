@@ -1,18 +1,39 @@
 import { toast } from "sonner";
 
 async function handleError(status: number, response: Response): Promise<void> {
-  if (status >= 500) {
-    // TODO: show error toast
-  } else if (status === 401) {
-    // TODO: show error toast
-  } else if (status === 403) {
-    // TODO: show error toast
-  } else if (status === 400) {
-    const errors = (await response.json()) as ValidationError;
-    const message = Object.values(errors.errors).flat().join("\n");
-    toast.error(message);
-    throw new Error(message);
+  if (status >= 200 && status < 300) return;
+
+  const message = await responseErrorMessage(response, status);
+  toast.error(message);
+  throw new Error(message);
+}
+
+async function responseErrorMessage(response: Response, status: number): Promise<string> {
+  const fallback =
+    status >= 500
+      ? "The server could not complete the request."
+      : status === 401
+        ? "Your session has expired. Sign in again."
+        : status === 403
+          ? "You do not have permission to perform this action."
+          : status === 404
+            ? "The requested resource was not found."
+            : "The request could not be completed.";
+
+  try {
+    const contentType = response.headers.get("content-type") || "";
+    const body = contentType.includes("json") ? await response.json() : await response.text();
+    if (typeof body === "string" && body.trim()) return body.trim();
+    if (body && typeof body.message === "string" && body.message.trim()) return body.message;
+    if (body?.errors && typeof body.errors === "object") {
+      const messages = Object.values(body.errors as Record<string, string[]>).flat().filter(Boolean);
+      if (messages.length) return messages.join("\n");
+    }
+  } catch {
+    // Keep the status-specific message when the response body is unavailable.
   }
+
+  return fallback;
 }
 
 const commonHeaders: RequestInit = {
@@ -26,11 +47,6 @@ const mutatingHeaders: RequestInit = {
     Accept: "application/json",
     "Content-Type": "application/json",
   },
-};
-
-type ValidationError = {
-  status: number;
-  errors: Record<string, string[]>;
 };
 
 async function _fetch(method: string, path: string, body?: any): Promise<[number, Response]> {
