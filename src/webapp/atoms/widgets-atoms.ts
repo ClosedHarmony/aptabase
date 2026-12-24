@@ -10,6 +10,9 @@ type WidgetType =
   | "custom-events-chart"
   | "events-chart"
   | "countries"
+  | "cities"
+  | "routes"
+  | "session-duration"
   | "operating-systems"
   | "events"
   | "app-versions";
@@ -67,11 +70,35 @@ export const DEFAULT_WIDGETS_CONFIG: SingleWidgetConfig[] = [
     isDefined: true,
   },
   {
+    id: "city",
+    title: "Cities",
+    type: "cities",
+    isMinimized: false,
+    orderIndex: 4,
+    isDefined: true,
+  },
+  {
+    id: "routes",
+    title: "Page routes",
+    type: "routes",
+    isMinimized: false,
+    orderIndex: 5,
+    isDefined: true,
+  },
+  {
+    id: "session-duration",
+    title: "Usage duration",
+    type: "session-duration",
+    isMinimized: false,
+    orderIndex: 6,
+    isDefined: true,
+  },
+  {
     id: "event",
     title: "Events",
     type: "events",
     isMinimized: false,
-    orderIndex: 4,
+    orderIndex: 7,
     isDefined: true,
   },
   {
@@ -79,7 +106,7 @@ export const DEFAULT_WIDGETS_CONFIG: SingleWidgetConfig[] = [
     title: "App Versions",
     type: "app-versions",
     isMinimized: false,
-    orderIndex: 5,
+    orderIndex: 8,
     isDefined: true,
   },
 ];
@@ -110,7 +137,6 @@ function initialLayout({ appName, buildMode }: DashboardScope): SingleWidgetConf
       ]
     : [
         ["Course activity", "schedule_view", "course_view", "review_submit"],
-        ["Friend links", "friend_link_create", "friend_link_share"],
       ];
   const presets = charts.map(([title, ...selectedEventNames], index) => ({
     ...EMPTY_CUSTOM_EVENTS_CHART_WIDGET,
@@ -131,8 +157,50 @@ const getDashboardWidgetAtom: WritableAtom<WidgetsConfig, WidgetsConfig[], void>
 export const getDashboardWidgetsForAppAtom = atom((get) => {
   const widgets = get(getDashboardWidgetAtom);
   const getWidgetsForApp = (scope: DashboardScope) => widgets?.[layoutKey(scope)] ?? initialLayout(scope);
-  return getWidgetsForApp;
+  return (scope: DashboardScope) => ensureBuiltInWidgets(getWidgetsForApp(scope), scope);
 });
+
+function ensureBuiltInWidgets(widgets: SingleWidgetConfig[], scope: DashboardScope): SingleWidgetConfig[] {
+  const migrated = widgets.map((widget) =>
+    scope.appName.trim().toLowerCase() === "luotopia" &&
+    widget.title === "Friend links" &&
+    widget.type === "custom-events-chart"
+      ? { ...widget, title: "Page routes", type: "routes" as const, properties: undefined }
+      : widget
+  );
+  const builtIns: SingleWidgetConfig[] = [
+    {
+      id: "city",
+      title: "Cities",
+      type: "cities",
+      isMinimized: false,
+      orderIndex: migrated.length,
+      isDefined: true,
+    },
+    {
+      id: "routes",
+      title: "Page routes",
+      type: "routes",
+      isMinimized: false,
+      orderIndex: migrated.length + 1,
+      isDefined: true,
+    },
+    {
+      id: "session-duration",
+      title: "Usage duration",
+      type: "session-duration",
+      isMinimized: false,
+      orderIndex: migrated.length + 2,
+      isDefined: true,
+    },
+  ];
+  return builtIns.reduce(
+    (result, widget) => result.some((item) => item.id === widget.id || item.type === widget.type)
+      ? result
+      : [...result, widget],
+    migrated
+  );
+}
 
 export type UpdateDashboardWidgetsAction<T = any> =
   | { type: "replace"; widgets: SingleWidgetConfig[]; }
@@ -167,7 +235,7 @@ export const dashboardWidgetsAtom = atom<null, [UpdateDashboardWidgetsAction & D
     const mapResult = widgetsConfig ?? {};
     const widgetsConfigArray = get(getDashboardWidgetsForAppAtom)(action);
 
-    const result = action.type === "replace" ? action.widgets : produce(widgetsConfigArray, (draft) => {
+    const result = action.type === "replace" ? ensureBuiltInWidgets(action.widgets, action) : produce(widgetsConfigArray, (draft) => {
       let widgetIndex = draft.findIndex((w) => w.id === action.widgetId);
       if (widgetIndex === -1) {
         draft.push({

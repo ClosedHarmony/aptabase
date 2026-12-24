@@ -29,7 +29,16 @@ export function CountryWidget(props: Props) {
           )}
         </TopNDataContainer>
         <TopNDataContainer appId={props.appId} queryName="top-cities" query={topCities}>
-          {(data) => <TopNChart {...data} id="cities" key="cities" title="Cities" defaultFormat="percentage" valueLabel="Sessions" />}
+          {(data) => (
+            <TopNChart
+              {...data}
+              id="cities"
+              key="cities"
+              title="Cities"
+              defaultFormat="percentage"
+              valueLabel="Sessions"
+            />
+          )}
         </TopNDataContainer>
       </div>
     );

@@ -21,6 +21,9 @@ import { dashboardWidgetsAtom, getDashboardWidgetsForAppAtom, SingleWidgetConfig
 import { CurrentFilters } from "./CurrentFilters";
 import { AppShareInfo } from "./dashboard/AppShareInfo";
 import { CountryWidget } from "./dashboard/CountryWidget";
+import { CityWidget } from "./dashboard/CityWidget";
+import { RouteWidget } from "./dashboard/RouteWidget";
+import { DurationWidget } from "./dashboard/DurationWidget";
 import { EventWidget } from "./dashboard/EventWidget";
 import { OSWidget } from "./dashboard/OSWidget";
 import { QueryApiBanner } from "./dashboard/QueryApiBanner";
@@ -185,6 +188,45 @@ function AppDashboard({ app }: { app: Application }) {
               className="h-full"
             >
               <CountryWidget {...props} />
+            </WidgetContainer>
+          </LazyLoad>
+        );
+      case "cities":
+        return (
+          <LazyLoad key={widgetId}>
+            <WidgetContainer
+              widgetConfig={widget}
+              widgetName={widget?.title ?? "Cities"}
+              onToggleMinimize={() => toggleMinimize(widgetId)}
+              className="h-full"
+            >
+              <CityWidget {...props} />
+            </WidgetContainer>
+          </LazyLoad>
+        );
+      case "routes":
+        return (
+          <LazyLoad key={widgetId}>
+            <WidgetContainer
+              widgetConfig={widget}
+              widgetName={widget?.title ?? "Page routes"}
+              onToggleMinimize={() => toggleMinimize(widgetId)}
+              className="h-full"
+            >
+              <RouteWidget {...props} />
+            </WidgetContainer>
+          </LazyLoad>
+        );
+      case "session-duration":
+        return (
+          <LazyLoad key={widgetId}>
+            <WidgetContainer
+              widgetConfig={widget}
+              widgetName={widget?.title ?? "Usage duration"}
+              onToggleMinimize={() => toggleMinimize(widgetId)}
+              className="h-full"
+            >
+              <DurationWidget {...props} />
             </WidgetContainer>
           </LazyLoad>
         );
