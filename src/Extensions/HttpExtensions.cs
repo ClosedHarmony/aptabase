@@ -1,5 +1,7 @@
 namespace Microsoft.AspNetCore.Http;
 
+using System.Net;
+
 public static class HttpContextExtensions
 {
     public static string ResolveClientIpAddress(this HttpContext httpContext)
@@ -9,12 +11,23 @@ public static class HttpContextExtensions
         var cfViewerAddress = httpContext.Request.Headers["CloudFront-Viewer-Address"];
         if (cfViewerAddress.Count > 0)
         {
-            var parts = (cfViewerAddress[0] ?? string.Empty).Split(":");
-            if (parts.Length == 1)
-                return parts[0];
+            var value = (cfViewerAddress[0] ?? string.Empty).Trim();
+            if (IPAddress.TryParse(value, out var address))
+                return address.ToString();
 
-            if (parts.Length >= 1)
-                return string.Join(":", parts[0..^1]);
+            // CloudFront normally sends address:port. Handle both IPv4:port and
+            // bracketed IPv6:port without accepting malformed values downstream.
+            if (value.StartsWith("["))
+            {
+                var closing = value.IndexOf(']');
+                if (closing > 1 && IPAddress.TryParse(value[1..closing], out address))
+                    return address.ToString();
+            }
+
+            var separator = value.LastIndexOf(':');
+            if (separator > 0 && int.TryParse(value[(separator + 1)..], out _) &&
+                IPAddress.TryParse(value[..separator], out address))
+                return address.ToString();
         }
 
         return httpContext.Connection.RemoteIpAddress?.ToString() ?? "";

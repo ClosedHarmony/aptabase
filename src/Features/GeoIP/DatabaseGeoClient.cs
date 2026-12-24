@@ -1,4 +1,5 @@
 using MaxMind.GeoIP2;
+using System.Net;
 
 namespace Aptabase.Features.GeoIP;
 
@@ -16,13 +17,21 @@ public class DatabaseGeoClient : GeoIPClient
     {
         var ip = httpContext.ResolveClientIpAddress();
         
-        if (string.IsNullOrEmpty(ip))
+        if (!IPAddress.TryParse(ip, out _))
             return GeoLocation.Empty;
 
-        return _db.TryCity(ip, out var city) ? new GeoLocation
+        try
         {
-            CountryCode = city?.Country?.IsoCode?.ToUpper() ?? "",
-            RegionName = city?.MostSpecificSubdivision.Name ?? ""
-        } : GeoLocation.Empty;
+            return _db.TryCity(ip, out var city) ? new GeoLocation
+            {
+                CountryCode = city?.Country?.IsoCode?.ToUpper() ?? "",
+                RegionName = city?.MostSpecificSubdivision.Name ?? ""
+            } : GeoLocation.Empty;
+        }
+        catch (GeoIP2Exception)
+        {
+            // A malformed or unsupported address must not reject an analytics event.
+            return GeoLocation.Empty;
+        }
     }
 }

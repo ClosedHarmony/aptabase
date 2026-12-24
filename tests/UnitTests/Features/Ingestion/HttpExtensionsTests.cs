@@ -27,4 +27,27 @@ public class HttpExtensionsTests
         var value = context.ResolveClientIpAddress();
         Assert.Equal(string.Empty, value);
     }
+
+    [Fact]
+    public void ResolveClientIpAddressHandlesBracketedIpv6WithPort()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers.Append("CloudFront-Viewer-Address", "[2001:db8::4]:443");
+
+        var value = context.ResolveClientIpAddress();
+
+        Assert.Equal("2001:db8::4", value);
+    }
+
+    [Fact]
+    public void ResolveClientIpAddressFallsBackWhenForwardedAddressIsMalformed()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers.Append("CloudFront-Viewer-Address", "not-an-ip");
+        context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("203.0.113.5");
+
+        var value = context.ResolveClientIpAddress();
+
+        Assert.Equal("203.0.113.5", value);
+    }
 }
