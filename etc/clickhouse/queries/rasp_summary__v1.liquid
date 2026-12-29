@@ -1,0 +1,22 @@
+SELECT event_name AS EventName,
+       JSONExtractString(string_props, 'reason') AS Reason,
+       JSONExtractString(string_props, 'severity') AS Severity,
+       count() AS Events,
+       uniqExact(session_id) AS Sessions
+FROM events
+PREWHERE app_id = '{{app_id}}'
+WHERE 1 = 1
+AND timestamp BETWEEN '{{date_from}}' AND '{{date_to}}'
+AND startsWith(event_name, 'rasp_')
+{% if country_code %}
+AND country_code = '{{country_code}}'
+{% endif %}
+{% if os_name %}
+AND os_name = '{{os_name}}'
+{% endif %}
+{% if app_version %}
+AND app_version = '{{app_version}}'
+{% endif %}
+GROUP BY EventName, Reason, Severity
+ORDER BY Events DESC
+LIMIT 500

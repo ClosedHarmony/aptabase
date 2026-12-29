@@ -9,6 +9,7 @@ import {
   IconGraph,
   IconLayoutGrid,
   IconSettings,
+  IconShieldLock,
   IconUsers,
 } from "@tabler/icons-react";
 import { useLocation } from "react-router-dom";
@@ -59,6 +60,13 @@ export function NavMenu(props: { onNavigation?: VoidFunction }) {
             disabled={!currentApp || !!currentApp.lockReason}
             href={`/${currentApp?.id}/errors`}
             icon={IconAlertTriangle}
+            onNavigation={props.onNavigation}
+          />
+          <NavItem
+            label="Security"
+            disabled={!currentApp || !!currentApp.lockReason}
+            href={`/${currentApp?.id}/security`}
+            icon={IconShieldLock}
             onNavigation={props.onNavigation}
           />
           <NavItem

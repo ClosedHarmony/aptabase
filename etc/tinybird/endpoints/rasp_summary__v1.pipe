@@ -1,0 +1,32 @@
+TOKEN "aptabase-api" READ
+
+NODE endpoint
+SQL >
+
+%
+SELECT event_name AS EventName,
+       JSONExtractString(string_props, 'reason') AS Reason,
+       JSONExtractString(string_props, 'severity') AS Severity,
+       count() AS Events,
+       uniqExact(session_id) AS Sessions
+FROM events
+PREWHERE app_id = {{String(app_id)}}
+WHERE 1 = 1
+{% if defined(date_from) and defined(date_to) %}
+AND timestamp BETWEEN {{String(date_from)}} AND {{String(date_to)}}
+{% end %}
+AND startsWith(event_name, 'rasp_')
+{% if defined(country_code) %}
+AND country_code = {{String(country_code)}}
+{% end %}
+{% if defined(os_name) %}
+AND os_name = {{String(os_name)}}
+{% end %}
+{% if defined(app_version) %}
+AND app_version = {{String(app_version)}}
+{% end %}
+GROUP BY EventName, Reason, Severity
+ORDER BY Events DESC
+LIMIT 500
+
+TYPE endpoint

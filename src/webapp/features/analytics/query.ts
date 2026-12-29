@@ -105,6 +105,51 @@ export function topEventProps(params: QueryParams): Promise<EventPropsItem[]> {
   return api.get<EventPropsItem[]>(`/_stats/top-props`, params);
 }
 
+export type RaspSummaryItem = {
+  eventName: string;
+  reason: string;
+  severity: string;
+  events: number;
+  sessions: number;
+};
+
+export type RaspTrendRow = {
+  period: string;
+  severity: string;
+  events: number;
+  sessions: number;
+};
+
+export type RaspSession = {
+  id: string;
+  firstSeen: string;
+  lastSeen: string;
+  threatCount: number;
+  threats: string[];
+  critical: number;
+  warning: number;
+  eventsCount: number;
+  appVersion: string;
+  countryCode: string;
+  osName: string;
+  osVersion: string;
+  deviceModel: string;
+};
+
+// Runtime-protection (`rasp_*`) events, see the Security page.
+
+export function raspSummary(params: QueryParams): Promise<RaspSummaryItem[]> {
+  return api.get<RaspSummaryItem[]>(`/_stats/rasp/summary`, params);
+}
+
+export function raspTrend(params: QueryParams): Promise<RaspTrendRow[]> {
+  return api.get<RaspTrendRow[]>(`/_stats/rasp/trend`, params);
+}
+
+export function raspSessions(params: QueryParams): Promise<RaspSession[]> {
+  return api.get<RaspSession[]>(`/_stats/rasp/sessions`, params);
+}
+
 type LiveGeoDataPoint = {
   countryCode: string;
   regionName: string;

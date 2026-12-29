@@ -15,6 +15,43 @@ public record PeriodicStatsRow
     public int Events { get; set; } = 0;
 }
 
+/// <summary>One (threat, reason, severity) combination of `rasp_*` events.</summary>
+public record RaspSummaryRow
+{
+    public string EventName { get; set; } = "";
+    public string Reason { get; set; } = "";
+    public string Severity { get; set; } = "";
+    public int Events { get; set; } = 0;
+    public int Sessions { get; set; } = 0;
+}
+
+/// <summary>`rasp_*` event counts per period and severity.</summary>
+public record RaspTrendRow
+{
+    public DateTime Period { get; set; }
+    public string Severity { get; set; } = "";
+    public int Events { get; set; } = 0;
+    public int Sessions { get; set; } = 0;
+}
+
+/// <summary>A session in which `rasp_*` events were recorded.</summary>
+public record RaspSessionRow
+{
+    public string Id { get; set; } = "";
+    public DateTime FirstSeen { get; set; }
+    public DateTime LastSeen { get; set; }
+    public int ThreatCount { get; set; } = 0;
+    public string[] Threats { get; set; } = Array.Empty<string>();
+    public int Critical { get; set; } = 0;
+    public int Warning { get; set; } = 0;
+    public int EventsCount { get; set; } = 0;
+    public string AppVersion { get; set; } = "";
+    public string CountryCode { get; set; } = "";
+    public string OsName { get; set; } = "";
+    public string OsVersion { get; set; } = "";
+    public string DeviceModel { get; set; } = "";
+}
+
 public record KeyMetrics
 {
     public KeyMetricsRow Current { get; set; } = new KeyMetricsRow();
@@ -347,6 +384,50 @@ public class StatsController : Controller
 
         return Ok(rows);
     }
+
+    /// <summary>
+    /// Runtime-protection (`rasp_*`) detections grouped by threat, reason and severity.
+    /// The SDK emits one event per finding with flat string props, so the grouping needs no
+    /// array joins. Access and rate limiting come from the controller attributes.
+    /// </summary>
+    [HttpGet("/api/_stats/rasp/summary")]
+    public async Task<IActionResult> RaspSummary([FromQuery] QueryParams body, CancellationToken cancellationToken)
+    {
+        if (!body.ResolveWindow()) return BadRequest(AnalyticsWindow.Invalid);
+        var query = body.Parse();
+        var rows = await _queryClient.NamedQueryAsync<RaspSummaryRow>("rasp_summary__v1", RaspArgs(query), cancellationToken);
+        return Ok(rows);
+    }
+
+    [HttpGet("/api/_stats/rasp/trend")]
+    public async Task<IActionResult> RaspTrend([FromQuery] QueryParams body, CancellationToken cancellationToken)
+    {
+        if (!body.ResolveWindow()) return BadRequest(AnalyticsWindow.Invalid);
+        var query = body.Parse();
+        var rows = await _queryClient.NamedQueryAsync<RaspTrendRow>("rasp_trend__v1", RaspArgs(query, body.Granularity ?? GranularityEnum.Hour), cancellationToken);
+        return Ok(rows);
+    }
+
+    [HttpGet("/api/_stats/rasp/sessions")]
+    public async Task<IActionResult> RaspSessions([FromQuery] QueryParams body, CancellationToken cancellationToken)
+    {
+        if (!body.ResolveWindow()) return BadRequest(AnalyticsWindow.Invalid);
+        var query = body.Parse();
+        var rows = await _queryClient.NamedQueryAsync<RaspSessionRow>("rasp_sessions__v1", RaspArgs(query), cancellationToken);
+        return Ok(rows);
+    }
+
+    private static object RaspArgs(QueryArgs query, GranularityEnum? granularity = null) => new
+    {
+        date_from = query.DateFrom?.ToString("yyyy-MM-dd HH:mm:ss"),
+        date_to = query.DateTo?.ToString("yyyy-MM-dd HH:mm:ss"),
+        granularity = granularity?.ToString(),
+        app_id = query.AppId,
+        event_name = query.EventName,
+        os_name = query.OsName,
+        app_version = query.AppVersion,
+        country_code = query.CountryCode,
+    };
 
     [HttpGet("/api/_stats/live-geo")]
     public async Task<IActionResult> LiveGeo([FromQuery] QueryParams body, CancellationToken cancellationToken)

@@ -1,0 +1,32 @@
+SELECT session_id AS Id,
+       min(timestamp) AS FirstSeen,
+       max(timestamp) AS LastSeen,
+       uniqExact(event_name) AS ThreatCount,
+       groupUniqArray(8)(event_name) AS Threats,
+       countIf(JSONExtractString(string_props, 'severity') = 'critical') AS Critical,
+       countIf(JSONExtractString(string_props, 'severity') = 'warning') AS Warning,
+       count() AS EventsCount,
+       any(app_version) AS AppVersion,
+       any(country_code) AS CountryCode,
+       any(os_name) AS OsName,
+       any(os_version) AS OsVersion,
+       any(device_model) AS DeviceModel
+FROM events
+WHERE app_id = '{{app_id}}'
+AND timestamp BETWEEN '{{date_from}}' AND '{{date_to}}'
+AND startsWith(event_name, 'rasp_')
+{% if event_name %}
+AND event_name = '{{event_name}}'
+{% endif %}
+{% if country_code %}
+AND country_code = '{{country_code}}'
+{% endif %}
+{% if os_name %}
+AND os_name = '{{os_name}}'
+{% endif %}
+{% if app_version %}
+AND app_version = '{{app_version}}'
+{% endif %}
+GROUP BY session_id
+ORDER BY LastSeen DESC, Id DESC
+LIMIT 25

@@ -1,0 +1,42 @@
+TOKEN "aptabase-api" READ
+
+NODE endpoint
+SQL >
+
+%
+SELECT session_id AS Id,
+       min(timestamp) AS FirstSeen,
+       max(timestamp) AS LastSeen,
+       uniqExact(event_name) AS ThreatCount,
+       groupUniqArray(8)(event_name) AS Threats,
+       countIf(JSONExtractString(string_props, 'severity') = 'critical') AS Critical,
+       countIf(JSONExtractString(string_props, 'severity') = 'warning') AS Warning,
+       count() AS EventsCount,
+       any(app_version) AS AppVersion,
+       any(country_code) AS CountryCode,
+       any(os_name) AS OsName,
+       any(os_version) AS OsVersion,
+       any(device_model) AS DeviceModel
+FROM events
+WHERE app_id = {{String(app_id)}}
+{% if defined(date_from) and defined(date_to) %}
+AND timestamp BETWEEN {{String(date_from)}} AND {{String(date_to)}}
+{% end %}
+AND startsWith(event_name, 'rasp_')
+{% if defined(event_name) %}
+AND event_name = {{String(event_name)}}
+{% end %}
+{% if defined(country_code) %}
+AND country_code = {{String(country_code)}}
+{% end %}
+{% if defined(os_name) %}
+AND os_name = {{String(os_name)}}
+{% end %}
+{% if defined(app_version) %}
+AND app_version = {{String(app_version)}}
+{% end %}
+GROUP BY session_id
+ORDER BY LastSeen DESC, Id DESC
+LIMIT 25
+
+TYPE endpoint

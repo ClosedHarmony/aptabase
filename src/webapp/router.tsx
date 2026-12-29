@@ -77,6 +77,10 @@ const router = createBrowserRouter([
         lazy: () => import("./features/analytics/ErrorsPage"),
       },
       {
+        path: "/:id/security",
+        lazy: () => import("./features/analytics/RaspPage"),
+      },
+      {
         path: "/:id/export",
         lazy: () => import("./features/export/ExportPage"),
       },

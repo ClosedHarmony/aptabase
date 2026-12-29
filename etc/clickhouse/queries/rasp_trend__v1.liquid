@@ -1,0 +1,31 @@
+SELECT
+    {% if granularity == 'Hour' %}
+    toStartOfHour(timestamp)
+    {% elsif granularity == 'Day' %}
+    toStartOfDay(timestamp)
+    {% else %}
+    toStartOfMonth(timestamp)
+    {% endif %} AS Period,
+    JSONExtractString(string_props, 'severity') AS Severity,
+    count() AS Events,
+    uniqExact(session_id) AS Sessions
+FROM events
+PREWHERE app_id = '{{app_id}}'
+WHERE 1 = 1
+AND timestamp BETWEEN '{{date_from}}' AND '{{date_to}}'
+AND startsWith(event_name, 'rasp_')
+{% if event_name %}
+AND event_name = '{{event_name}}'
+{% endif %}
+{% if country_code %}
+AND country_code = '{{country_code}}'
+{% endif %}
+{% if os_name %}
+AND os_name = '{{os_name}}'
+{% endif %}
+{% if app_version %}
+AND app_version = '{{app_version}}'
+{% endif %}
+GROUP BY Period, Severity
+ORDER BY Period ASC, Severity ASC
+LIMIT 8761
