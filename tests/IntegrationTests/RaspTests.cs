@@ -44,6 +44,8 @@ public class RaspTests(IntegrationTestsFixture fixture)
             if (row.Completed == 0) continue;
             var session = Assert.Single(matches);
             Assert.Contains(session.Reasons, reason => reason.EndsWith(" / binary_hash_mismatch"));
+            Assert.Equal(1UL, row.Sessions);
+            Assert.Equal(1UL, row.Failed);
             Assert.Equal(1UL, row.Completed);
             Assert.Equal(0UL, row.ProofAccepted);
             Assert.Equal(HttpStatusCode.Forbidden, (await fixture.UserB.Get(sessions)).StatusCode);
@@ -51,7 +53,7 @@ public class RaspTests(IntegrationTestsFixture fixture)
             var timings = await MeasureHealthEndpoint();
             var output = Path.Combine(directory, "result.json");
             await File.WriteAllTextAsync(output + ".tmp", JsonSerializer.Serialize(new {
-                session.OsName, session.Reasons, row.Completed, row.ProofAccepted, timings
+                session.OsName, session.Reasons, row.Sessions, row.Failed, row.Completed, row.ProofAccepted, timings
             }));
             File.Move(output + ".tmp", output);
             return;
