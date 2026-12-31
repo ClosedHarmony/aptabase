@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <None Include="../../etc/geoip/**" CopyToOutputDirectory="PreserveNewest" LinkBase="etc/geoip" />
+    <None Update="rasp-batch.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../etc/clickhouse/**" CopyToOutputDirectory="PreserveNewest" LinkBase="etc/clickhouse" />
   </ItemGroup>
 </Project>

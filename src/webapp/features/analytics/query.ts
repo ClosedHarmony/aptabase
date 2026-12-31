@@ -142,6 +142,8 @@ export type RaspSession = {
 // Runtime-protection (`rasp_*`) events, see the Security page.
 
 export type RaspHealth = {
+  proofAccepted: number;
+  proofRejected: number;
   sessions: number;
   reporting: number;
   completed: number;

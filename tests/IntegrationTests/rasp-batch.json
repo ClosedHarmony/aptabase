@@ -1,0 +1,91 @@
+[
+  {
+    "eventId": "179872484097136362",
+    "eventVersion": 1,
+    "timestamp": "2026-12-31T13:47:20.098167Z",
+    "sessionId": "test-session",
+    "eventName": "security_engine_health",
+    "installationId": "test-installation",
+    "accountId": null,
+    "source": "manual",
+    "consentState": "granted",
+    "systemProps": {
+      "isDebug": true,
+      "installationId": "test-installation",
+      "osName": "Windows",
+      "platform": "windows",
+      "osVersion": "Windows 11",
+      "locale": "en_US",
+      "appVersion": "1.0",
+      "appBuildNumber": "1",
+      "sdkVersion": "aptabase_flutter@0.6.1-dev.1"
+    },
+    "props": {
+      "state": "scanning",
+      "source": "client",
+      "platform": "windows",
+      "adapter": "ffi",
+      "fresh": "no"
+    },
+    "userProperties": {}
+  },
+  {
+    "eventId": "179872484024094937",
+    "eventVersion": 1,
+    "timestamp": "2026-12-31T13:47:20.434713Z",
+    "sessionId": "test-session",
+    "eventName": "rasp_appIntegrity",
+    "installationId": "test-installation",
+    "accountId": null,
+    "source": "manual",
+    "consentState": "granted",
+    "systemProps": {
+      "isDebug": true,
+      "installationId": "test-installation",
+      "osName": "Windows",
+      "platform": "windows",
+      "osVersion": "Windows 11",
+      "locale": "en_US",
+      "appVersion": "1.0",
+      "appBuildNumber": "1",
+      "sdkVersion": "aptabase_flutter@0.6.1-dev.1"
+    },
+    "props": {
+      "reason": "binary_hash_mismatch",
+      "severity": "critical",
+      "stage": "fast",
+      "source": "client"
+    },
+    "userProperties": {}
+  },
+  {
+    "eventId": "179872484014834665",
+    "eventVersion": 1,
+    "timestamp": "2026-12-31T13:47:20.435267Z",
+    "sessionId": "test-session",
+    "eventName": "security_engine_health",
+    "installationId": "test-installation",
+    "accountId": null,
+    "source": "manual",
+    "consentState": "granted",
+    "systemProps": {
+      "isDebug": true,
+      "installationId": "test-installation",
+      "osName": "Windows",
+      "platform": "windows",
+      "osVersion": "Windows 11",
+      "locale": "en_US",
+      "appVersion": "1.0",
+      "appBuildNumber": "1",
+      "sdkVersion": "aptabase_flutter@0.6.1-dev.1"
+    },
+    "props": {
+      "state": "findings",
+      "source": "client",
+      "platform": "windows",
+      "adapter": "ffi",
+      "fresh": "yes"
+    },
+    "userProperties": {}
+  }
+]

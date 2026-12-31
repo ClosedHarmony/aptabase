@@ -9,7 +9,9 @@ export function RaspHealthWidget({ appId }: { appId: string }) {
   if (isError) return <ErrorState refetch={refetch} />;
   const row = data?.[0];
   if (isLoading) return <LoadingState />;
-  if (!row?.sessions) return <p className="mt-4 text-muted-foreground">No sessions in this period.</p>;
+  if (!row || (!row.sessions && !row.proofAccepted && !row.proofRejected)) {
+    return <p className="mt-4 text-muted-foreground">No sessions in this period.</p>;
+  }
   const metrics = [
     ["Scan coverage", row.completed, row.sessions],
     ["Reported failures", row.failed, row.reporting],
@@ -31,6 +33,13 @@ export function RaspHealthWidget({ appId }: { appId: string }) {
         ))}
       </dl>
       <p className="mt-3 text-xs text-muted-foreground">Coverage counts sessions with a completed scan across all threats. A session can report several states. Missing reports give no assurance.</p>
+      {(row.proofAccepted > 0 || row.proofRejected > 0) && (
+        <div className="mt-4 border-t pt-3">
+          <h2 className="font-medium">Device proofs reported by your server</h2>
+          <p className="text-sm">Sessions with accepted proofs {formatNumber(row.proofAccepted)} · Sessions with rejected proofs {formatNumber(row.proofRejected)}</p>
+          <p className="text-xs text-muted-foreground">A session can have both outcomes. Device proofs do not verify individual findings.</p>
+        </div>
+      )}
     </section>
   );
 }

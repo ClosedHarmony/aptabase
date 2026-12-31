@@ -2,6 +2,10 @@
 
 The Security page groups client-reported `rasp_*` findings by severity, reason and session. Filter by platform, version or threat and expand a session for up to 12 distinct finding descriptions. `security_engine_health` is separate. Coverage uses all observed sessions in the selected date, country, OS and version. Failure and degradation rates use only sessions reporting engine health. States can overlap. The dashboard never accepts a client property as independent verification. Keep proofs and authorization decisions in the host backend.
 
+After independent verification, an app-scoped OAuth service with `events:write` can post `security_device_proof` to `/api/v1/apps/{appId}/events`. Include the opaque `sessionId`, a unique `eventId`, timestamp, SDK metadata and `props.outcome` of `accepted` or `rejected`. Only the stored server source counts. Each outcome counts distinct sessions, and proof-only sessions do not change coverage. Aptabase authenticates the reporting service and cannot audit its verification policy. Keep credentials, challenges, keys and certificate chains out of events.
+
+独立验证完成后，宿主服务可通过具有 `events:write` 权限的应用级 OAuth 凭据上报 `security_device_proof`，以 `props.outcome` 区分 `accepted` 与 `rejected`。同一会话可以有两种结果。仅有证明事件的会话不影响扫描覆盖率。公开客户端提交的同名事件不计入服务端统计。Aptabase 只认证上报服务，实际证明校验和业务授权由宿主负责。
+
 安全页展示客户端自报的风险、趋势及会话关联。可按平台、版本和威胁筛选，展开会话查看检测原因。覆盖率按所选范围内有完整扫描的会话数除以全部观测会话数计算。失败率、降级率以有引擎状态报告的会话为分母，一个会话可能出现多种状态。未上报不能视为安全。客户端声明的验证结果不作为服务端证据。
 
 <div align="center">

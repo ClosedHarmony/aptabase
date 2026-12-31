@@ -17,6 +17,8 @@ public record RaspBreakdownRow
 
 public record RaspHealthRow
 {
+    public ulong ProofAccepted { get; set; }
+    public ulong ProofRejected { get; set; }
     public ulong Sessions { get; set; }
     public ulong Reporting { get; set; }
     public ulong Completed { get; set; }
