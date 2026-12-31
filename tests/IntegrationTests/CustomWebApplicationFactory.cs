@@ -41,10 +41,11 @@ public class CustomWebApplicationFactory<TProgram>
         Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Development");
         Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", "Development");
         Environment.SetEnvironmentVariable("BASE_URL", "http://localhost:3000");
-        Environment.SetEnvironmentVariable("DATABASE_URL", "Server=localhost;Port=5432;User Id=aptabase;Password=aptabase_pw;Database=aptabase");
-        Environment.SetEnvironmentVariable("CLICKHOUSE_URL", "Host=localhost;Port=8123;Username=aptabase;Password=aptabase_pw");
+        var live = Environment.GetEnvironmentVariable("RASP_LIVE_DIR") is not null;
+        Environment.SetEnvironmentVariable("DATABASE_URL", $"Server={(live ? "pg" : "localhost")};Port=5432;User Id=aptabase;Password=aptabase_pw;Database=aptabase");
+        Environment.SetEnvironmentVariable("CLICKHOUSE_URL", $"Host={(live ? "ch" : "localhost")};Port=8123;Username=aptabase;Password=aptabase_pw");
         Environment.SetEnvironmentVariable("AUTH_SECRET", "qjrp73j3lm3ypZgR07sC9XfviHFP9CensnwEJouYEZw=");
-        Environment.SetEnvironmentVariable("SMTP_HOST", "localhost");
+        Environment.SetEnvironmentVariable("SMTP_HOST", live ? "mail" : "localhost");
         Environment.SetEnvironmentVariable("SMTP_PORT", "1025");
         Environment.SetEnvironmentVariable("SMTP_FROM_ADDRESS", "abc@hi.com");
         // Stripe is on, and answered by a fake: no test reaches the real API

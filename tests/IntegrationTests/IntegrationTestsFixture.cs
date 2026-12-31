@@ -13,6 +13,8 @@ public class IntegrationTestsFixture : IAsyncLifetime, IDisposable
     public IntegrationTestsFixture()
     {
         _factory = new CustomWebApplicationFactory<Program>();
+        if (Environment.GetEnvironmentVariable("RASP_LIVE_DIR") is not null)
+            _factory.UseKestrel(options => options.ListenAnyIP(3000));
     }
 
     public HttpClient CreateClient()
@@ -21,6 +23,12 @@ public class IntegrationTestsFixture : IAsyncLifetime, IDisposable
         {
             AllowAutoRedirect = false
         };
+        if (Environment.GetEnvironmentVariable("RASP_LIVE_DIR") is not null)
+        {
+            _ = _factory.Services;
+            return new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
+                { BaseAddress = new Uri("http://localhost:3000") };
+        }
         return _factory.CreateClient(opts);
     }
 

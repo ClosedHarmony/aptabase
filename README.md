@@ -98,6 +98,12 @@ We provide SDKs for the most popular frameworks and languages to make it easier 
 - Open a GitHub issue or a discussion on this repo
 - Shoot us an email [hi@aptabase.com](mailto:hi@aptabase.com)
 
+## Live RASP integration test
+
+On Windows x64 with PowerShell 7, Flutter and Docker running Linux containers, use `./tests/rasp-live.ps1 -FlutterSdk ../aptabase_flutter` with a checkout containing `test/rasp_live_test.dart`. Leave loopback port 3000 free. The script creates disposable PostgreSQL, ClickHouse, MailCatcher and Kestrel containers. A Windows DLL finding travels over HTTP through the normal background writer to authenticated Dashboard queries. The test also checks tenant and debug/release isolation. A separate test app seeds one million synthetic events and measures 20 authenticated health requests after one warmup. These are local endpoint timings including HTTP and authorization.
+
+在 Windows x64 上准备 PowerShell 7、Flutter 和使用 Linux 容器的 Docker，确保本机 3000 端口空闲。运行 `./tests/rasp-live.ps1 -FlutterSdk ../aptabase_flutter`，参数指向包含 `test/rasp_live_test.dart` 的 SDK 仓库。脚本创建临时容器，验证 Windows 实库发现经 HTTP 和后台写入进入 Dashboard，并检查跨应用权限和调试版隔离。另一个测试应用写入百万条合成事件，预热一次后统计 20 次健康接口请求的耗时，包含本地 HTTP 和鉴权开销。
+
 # Credits
 
 Aptabase is highly inspired by [Plausible](https://github.com/plausible/analytics). If you're looking for privacy-friendly website analytics, go check them out. They're awesome! ❤️
