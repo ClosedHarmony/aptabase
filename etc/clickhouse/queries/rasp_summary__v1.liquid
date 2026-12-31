@@ -8,6 +8,7 @@ PREWHERE app_id = '{{app_id}}'
 WHERE 1 = 1
 AND timestamp BETWEEN '{{date_from}}' AND '{{date_to}}'
 AND startsWith(event_name, 'rasp_')
+{% if device_model %} AND device_model = '{{device_model}}' {% endif %}
 {% if event_name %}
 AND event_name = '{{event_name}}'
 {% endif %}

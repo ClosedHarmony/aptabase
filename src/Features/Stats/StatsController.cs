@@ -7,6 +7,14 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace Aptabase.Features.Stats;
 
+public record RaspBreakdownRow
+{
+    public string Dimension { get; set; } = "";
+    public string Name { get; set; } = "";
+    public ulong Sessions { get; set; }
+    public ulong Critical { get; set; }
+}
+
 public record RaspHealthRow
 {
     public ulong Sessions { get; set; }
@@ -410,6 +418,14 @@ public class StatsController : Controller
         return Ok(rows);
     }
 
+    [HttpGet("/api/_stats/rasp/breakdown")]
+    public async Task<IActionResult> RaspBreakdown([FromQuery] QueryParams body, CancellationToken cancellationToken)
+    {
+        if (!body.ResolveWindow()) return BadRequest(AnalyticsWindow.Invalid);
+        var rows = await _queryClient.NamedQueryAsync<RaspBreakdownRow>("rasp_breakdown__v1", RaspArgs(body.Parse()), cancellationToken);
+        return Ok(rows);
+    }
+
     [HttpGet("/api/_stats/rasp/health")]
     public async Task<IActionResult> RaspHealth([FromQuery] QueryParams body, CancellationToken cancellationToken)
     {
@@ -438,6 +454,7 @@ public class StatsController : Controller
 
     private static object RaspArgs(QueryArgs query, GranularityEnum? granularity = null) => new
     {
+        device_model = query.DeviceModel,
         date_from = query.DateFrom?.ToString("yyyy-MM-dd HH:mm:ss"),
         date_to = query.DateTo?.ToString("yyyy-MM-dd HH:mm:ss"),
         granularity = granularity?.ToString(),

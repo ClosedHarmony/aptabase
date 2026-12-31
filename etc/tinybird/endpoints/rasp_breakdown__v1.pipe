@@ -1,0 +1,22 @@
+TOKEN "aptabase-api" READ
+
+NODE endpoint
+SQL >
+
+%
+SELECT bucket.1 AS Dimension, bucket.2 AS Name, uniqExact(session_id) AS Sessions,
+       countIf(JSONExtractString(string_props, 'severity') = 'critical') AS Critical
+FROM events
+ARRAY JOIN [('osName', os_name), ('appVersion', app_version), ('deviceModel', device_model)] AS bucket
+PREWHERE app_id = {{String(app_id)}} AND timestamp BETWEEN {{String(date_from)}} AND {{String(date_to)}}
+WHERE startsWith(event_name, 'rasp_') AND bucket.2 != '' AND session_id != ''
+{% if defined(country_code) %} AND country_code = {{String(country_code)}} {% end %}
+{% if defined(os_name) %} AND os_name = {{String(os_name)}} {% end %}
+{% if defined(app_version) %} AND app_version = {{String(app_version)}} {% end %}
+{% if defined(device_model) %} AND device_model = {{String(device_model)}} {% end %}
+{% if defined(event_name) %} AND event_name = {{String(event_name)}} {% end %}
+GROUP BY Dimension, Name
+ORDER BY Sessions DESC, Name ASC
+LIMIT 10 BY Dimension
+
+TYPE endpoint

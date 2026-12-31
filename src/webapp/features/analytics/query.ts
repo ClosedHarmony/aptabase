@@ -10,6 +10,7 @@ export type QueryParams = {
   buildMode: "release" | "debug";
   appId: string;
   sessionId?: string;
+  deviceModel?: string;
   startDate?: string;
   endDate?: string;
   granularity?: Granularity;
@@ -150,6 +151,11 @@ export type RaspHealth = {
 
 export function raspHealth(params: QueryParams): Promise<RaspHealth[]> {
   return api.get<RaspHealth[]>(`/_stats/rasp/health`, params);
+}
+
+type RaspBreakdown = { dimension: string; name: string; sessions: number; critical: number };
+export function raspBreakdown(params: QueryParams): Promise<RaspBreakdown[]> {
+  return api.get<RaspBreakdown[]>(`/_stats/rasp/breakdown`, params);
 }
 
 export function raspSummary(params: QueryParams): Promise<RaspSummaryItem[]> {

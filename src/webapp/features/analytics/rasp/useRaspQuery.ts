@@ -26,6 +26,7 @@ export function useRaspQuery<T>(props: Props<T>) {
   const appVersion = searchParams.get("appVersion") || "";
   const eventName = searchParams.get("eventName") || "";
   const osName = searchParams.get("osName") || "";
+  const deviceModel = searchParams.get("deviceModel") || "";
 
   return useQuery({
     queryKey: [
@@ -39,6 +40,7 @@ export function useRaspQuery<T>(props: Props<T>) {
       appVersion,
       eventName,
       osName,
+      deviceModel,
     ],
     queryFn: () =>
       props.query({
@@ -51,6 +53,7 @@ export function useRaspQuery<T>(props: Props<T>) {
         appVersion,
         eventName,
         osName,
+        deviceModel,
       }),
     staleTime: 10000,
     enabled: !!startDateIso && !!endDateIso && !!granularity,

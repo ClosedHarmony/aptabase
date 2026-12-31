@@ -6,6 +6,7 @@ import { Navigate } from "react-router-dom";
 import { CurrentFilters } from "./CurrentFilters";
 import { RaspSessionsWidget } from "./rasp/RaspSessionsWidget";
 import { RaspHealthWidget } from "./rasp/RaspHealthWidget";
+import { RaspBreakdownWidget } from "./rasp/RaspBreakdownWidget";
 import { RaspSummaryWidget } from "./rasp/RaspSummaryWidget";
 import { RaspTrendWidget } from "./rasp/RaspTrendWidget";
 import { BuildModeSelector } from "./mode/BuildModeSelector";
@@ -39,6 +40,7 @@ export function Component() {
         <RaspTrendWidget appId={app.id} />
         <RaspSummaryWidget appId={app.id} />
       </div>
+      <RaspBreakdownWidget appId={app.id} />
       <RaspSessionsWidget appId={app.id} />
     </Page>
   );

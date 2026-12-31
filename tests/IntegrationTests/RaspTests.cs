@@ -14,8 +14,8 @@ public class RaspTests(IntegrationTestsFixture fixture)
     {
         var app = await fixture.UserA.CreateApp(Guid.NewGuid().ToString());
         await fixture.GetService<ClickHouseConnection>().ExecuteAsync($$"""
-            INSERT INTO events (app_id,timestamp,ttl,session_id,event_name,string_props,os_name)
-            SELECT '{{app.Id}}',now()-60,now()+INTERVAL 1 DAY,item.1,item.2,item.3,'Windows'
+            INSERT INTO events (app_id,timestamp,ttl,session_id,event_name,string_props,os_name,device_model,app_version)
+            SELECT '{{app.Id}}',now()-60,now()+INTERVAL 1 DAY,item.1,item.2,item.3,'Windows','Desktop','1.0'
             FROM (SELECT arrayJoin([
               ('a','security_engine_health','{"state":"scanning"}'),
               ('a','security_engine_health','{"state":"findings"}'),
@@ -35,5 +35,10 @@ public class RaspTests(IntegrationTestsFixture fixture)
         var session = Assert.Single(await fixture.UserA.GetJson<RaspSessionRow[]>("/api/_stats/rasp/sessions" + scope));
         Assert.Equal("rasp_debug / critical / debugger", Assert.Single(session.Reasons));
         Assert.Equal(1, session.EventsCount);
+        var breakdown = "/api/_stats/rasp/breakdown" + scope;
+        var rows = await fixture.UserA.GetJson<RaspBreakdownRow[]>(breakdown);
+        Assert.Equal(3, rows.Length);
+        Assert.All(rows, r => Assert.Equal(1UL, r.Critical));
+        Assert.Empty(await fixture.UserA.GetJson<RaspBreakdownRow[]>(breakdown + "&deviceModel=Phone"));
     }
 }

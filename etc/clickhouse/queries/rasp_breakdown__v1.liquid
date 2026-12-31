@@ -1,0 +1,14 @@
+SELECT bucket.1 AS Dimension, bucket.2 AS Name, uniqExact(session_id) AS Sessions,
+       countIf(JSONExtractString(string_props, 'severity') = 'critical') AS Critical
+FROM events
+ARRAY JOIN [('osName', os_name), ('appVersion', app_version), ('deviceModel', device_model)] AS bucket
+PREWHERE app_id = '{{app_id}}' AND timestamp BETWEEN '{{date_from}}' AND '{{date_to}}'
+WHERE startsWith(event_name, 'rasp_') AND bucket.2 != '' AND session_id != ''
+{% if country_code %} AND country_code = '{{country_code}}' {% endif %}
+{% if os_name %} AND os_name = '{{os_name}}' {% endif %}
+{% if app_version %} AND app_version = '{{app_version}}' {% endif %}
+{% if device_model %} AND device_model = '{{device_model}}' {% endif %}
+{% if event_name %} AND event_name = '{{event_name}}' {% endif %}
+GROUP BY Dimension, Name
+ORDER BY Sessions DESC, Name ASC
+LIMIT 10 BY Dimension

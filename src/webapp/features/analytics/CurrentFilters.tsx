@@ -37,6 +37,7 @@ export function CurrentFilters() {
   const appVersion = searchParams.get("appVersion") || "";
   const eventName = searchParams.get("eventName") || "";
   const osName = searchParams.get("osName") || "";
+  const deviceModel = searchParams.get("deviceModel");
 
   return (
     <div className="flex items-center gap-2 flex-wrap">
@@ -46,6 +47,7 @@ export function CurrentFilters() {
           <span className="font-bold">{eventName}</span>
         </FilterChip>
       )}
+      {deviceModel && <FilterChip removeProperty="deviceModel">Device = {deviceModel}</FilterChip>}
       {appVersion && (
         <FilterChip removeProperty="appVersion">
           <span>Version =</span>

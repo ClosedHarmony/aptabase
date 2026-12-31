@@ -9,6 +9,7 @@ FROM (
   FROM events
   PREWHERE app_id = '{{app_id}}' AND timestamp BETWEEN '{{date_from}}' AND '{{date_to}}'
   WHERE session_id != ''
+  {% if device_model %} AND device_model = '{{device_model}}' {% endif %}
   {% if country_code %} AND country_code = '{{country_code}}' {% endif %}
   {% if os_name %} AND os_name = '{{os_name}}' {% endif %}
   {% if app_version %} AND app_version = '{{app_version}}' {% endif %}
