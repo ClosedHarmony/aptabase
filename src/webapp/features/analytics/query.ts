@@ -11,6 +11,7 @@ export type QueryParams = {
   appId: string;
   sessionId?: string;
   deviceModel?: string;
+  severity?: string;
   startDate?: string;
   endDate?: string;
   granularity?: Granularity;

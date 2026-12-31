@@ -4,6 +4,7 @@ FROM events
 ARRAY JOIN [('osName', os_name), ('appVersion', app_version), ('deviceModel', device_model)] AS bucket
 PREWHERE app_id = '{{app_id}}' AND timestamp BETWEEN '{{date_from}}' AND '{{date_to}}'
 WHERE startsWith(event_name, 'rasp_') AND bucket.2 != '' AND session_id != ''
+{% if severity %} AND JSONExtractString(string_props, 'severity') = '{{severity}}' {% endif %}
 {% if country_code %} AND country_code = '{{country_code}}' {% endif %}
 {% if os_name %} AND os_name = '{{os_name}}' {% endif %}
 {% if app_version %} AND app_version = '{{app_version}}' {% endif %}

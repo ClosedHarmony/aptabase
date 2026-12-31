@@ -40,5 +40,13 @@ public class RaspTests(IntegrationTestsFixture fixture)
         Assert.Equal(3, rows.Length);
         Assert.All(rows, r => Assert.Equal(1UL, r.Critical));
         Assert.Empty(await fixture.UserA.GetJson<RaspBreakdownRow[]>(breakdown + "&deviceModel=Phone"));
+        foreach (var route in new[] { "summary", "trend", "sessions", "breakdown" })
+        {
+            var url = $"/api/_stats/rasp/{route}{scope}&severity=";
+            Assert.NotEmpty(await fixture.UserA.GetJson<System.Text.Json.JsonElement[]>(url + "critical"));
+            Assert.Empty(await fixture.UserA.GetJson<System.Text.Json.JsonElement[]>(url + "warning"));
+            Assert.Equal(HttpStatusCode.BadRequest, (await fixture.UserA.Get(url + "unknown")).StatusCode);
+        }
+        Assert.Equal(3UL, Assert.Single(await fixture.UserA.GetJson<RaspHealthRow[]>(health + "&severity=warning")).Sessions);
     }
 }

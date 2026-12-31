@@ -24,6 +24,8 @@ WHERE app_id = {{String(app_id)}}
 AND timestamp BETWEEN {{String(date_from)}} AND {{String(date_to)}}
 {% end %}
 AND startsWith(event_name, 'rasp_')
+AND session_id != ''
+{% if defined(severity) %} AND JSONExtractString(string_props, 'severity') = {{String(severity)}} {% end %}
 {% if defined(device_model) %} AND device_model = {{String(device_model)}} {% end %}
 {% if defined(event_name) %}
 AND event_name = {{String(event_name)}}

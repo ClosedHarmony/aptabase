@@ -179,6 +179,7 @@ public enum GranularityEnum
 
 public record QueryArgs
 {
+    public string? Severity { get; set; }
     public string AppId { get; set; } = "";
     public string? SessionId { get; set; } = "";
     public DateTime? DateFrom { get; set; }
@@ -223,6 +224,8 @@ public record QueryArgs
 
 public class QueryParams : IAppScopedRequest
 {
+    [System.ComponentModel.DataAnnotations.RegularExpression("critical|warning|info")]
+    public string? Severity { get; set; }
     public string? Period { get; set; }
 
     public bool ResolveWindow()
@@ -261,6 +264,7 @@ public class QueryParams : IAppScopedRequest
         return new QueryArgs
         {
             AppId = StoredAppId.Resolve(AppId, BuildMode),
+            Severity = Severity,
             SessionId = SessionId,
             DateFrom = StartDate,
             DateTo = EndDate,
@@ -454,6 +458,7 @@ public class StatsController : Controller
 
     private static object RaspArgs(QueryArgs query, GranularityEnum? granularity = null) => new
     {
+        severity = query.Severity,
         device_model = query.DeviceModel,
         date_from = query.DateFrom?.ToString("yyyy-MM-dd HH:mm:ss"),
         date_to = query.DateTo?.ToString("yyyy-MM-dd HH:mm:ss"),

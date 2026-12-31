@@ -7,6 +7,7 @@ import { QueryParams } from "../query";
 
 type Props<T> = {
   queryName: string;
+  health?: boolean;
   appId: string;
   query: (params: QueryParams) => Promise<T[]>;
 };
@@ -24,7 +25,8 @@ export function useRaspQuery<T>(props: Props<T>) {
 
   const countryCode = searchParams.get("countryCode") || "";
   const appVersion = searchParams.get("appVersion") || "";
-  const eventName = searchParams.get("eventName") || "";
+  const eventName = props.health ? undefined : searchParams.get("eventName") || undefined;
+  const severity = props.health ? undefined : searchParams.get("severity") || undefined;
   const osName = searchParams.get("osName") || "";
   const deviceModel = searchParams.get("deviceModel") || "";
 
@@ -39,6 +41,7 @@ export function useRaspQuery<T>(props: Props<T>) {
       countryCode,
       appVersion,
       eventName,
+      severity,
       osName,
       deviceModel,
     ],
@@ -52,6 +55,7 @@ export function useRaspQuery<T>(props: Props<T>) {
         countryCode,
         appVersion,
         eventName,
+        severity,
         osName,
         deviceModel,
       }),

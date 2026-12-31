@@ -5,7 +5,7 @@ import { raspHealth } from "../query";
 import { useRaspQuery } from "./useRaspQuery";
 
 export function RaspHealthWidget({ appId }: { appId: string }) {
-  const { data, isLoading, isError, refetch } = useRaspQuery({ appId, queryName: "rasp-health", query: raspHealth });
+  const { data, isLoading, isError, refetch } = useRaspQuery({ appId, queryName: "rasp-health", query: raspHealth, health: true });
   if (isError) return <ErrorState refetch={refetch} />;
   const row = data?.[0];
   if (isLoading) return <LoadingState />;
