@@ -121,6 +121,7 @@ export type RaspTrendRow = {
 };
 
 export type RaspSession = {
+  reasons: string[];
   id: string;
   firstSeen: string;
   lastSeen: string;
@@ -137,6 +138,19 @@ export type RaspSession = {
 };
 
 // Runtime-protection (`rasp_*`) events, see the Security page.
+
+export type RaspHealth = {
+  sessions: number;
+  reporting: number;
+  completed: number;
+  failed: number;
+  degraded: number;
+  unsupported: number;
+};
+
+export function raspHealth(params: QueryParams): Promise<RaspHealth[]> {
+  return api.get<RaspHealth[]>(`/_stats/rasp/health`, params);
+}
 
 export function raspSummary(params: QueryParams): Promise<RaspSummaryItem[]> {
   return api.get<RaspSummaryItem[]>(`/_stats/rasp/summary`, params);

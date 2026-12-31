@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { Navigate } from "react-router-dom";
 import { CurrentFilters } from "./CurrentFilters";
 import { RaspSessionsWidget } from "./rasp/RaspSessionsWidget";
+import { RaspHealthWidget } from "./rasp/RaspHealthWidget";
 import { RaspSummaryWidget } from "./rasp/RaspSummaryWidget";
 import { RaspTrendWidget } from "./rasp/RaspTrendWidget";
 import { BuildModeSelector } from "./mode/BuildModeSelector";
@@ -25,7 +26,7 @@ export function Component() {
     <Page title="Security">
       {buildMode === "debug" && <DebugModeBanner />}
       <div className="flex justify-between items-center">
-        <PageHeading title="Security" subtitle="Tamper, hook, root and debugger detections reported by your app" />
+        <PageHeading title="Security" subtitle="Your app reports these findings. The server has not independently verified them." />
         <div className="flex items-center">
           <BuildModeSelector />
         </div>
@@ -33,6 +34,7 @@ export function Component() {
       <div className="mt-4">
         <CurrentFilters />
       </div>
+      <RaspHealthWidget appId={app.id} />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">
         <RaspTrendWidget appId={app.id} />
         <RaspSummaryWidget appId={app.id} />

@@ -8,6 +8,9 @@ PREWHERE app_id = '{{app_id}}'
 WHERE 1 = 1
 AND timestamp BETWEEN '{{date_from}}' AND '{{date_to}}'
 AND startsWith(event_name, 'rasp_')
+{% if event_name %}
+AND event_name = '{{event_name}}'
+{% endif %}
 {% if country_code %}
 AND country_code = '{{country_code}}'
 {% endif %}

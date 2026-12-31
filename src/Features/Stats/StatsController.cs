@@ -7,6 +7,16 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace Aptabase.Features.Stats;
 
+public record RaspHealthRow
+{
+    public ulong Sessions { get; set; }
+    public ulong Reporting { get; set; }
+    public ulong Completed { get; set; }
+    public ulong Failed { get; set; }
+    public ulong Degraded { get; set; }
+    public ulong Unsupported { get; set; }
+}
+
 public record PeriodicStatsRow
 {
     public DateTime Period { get; set; }
@@ -37,6 +47,7 @@ public record RaspTrendRow
 /// <summary>A session in which `rasp_*` events were recorded.</summary>
 public record RaspSessionRow
 {
+    public string[] Reasons { get; set; } = Array.Empty<string>();
     public string Id { get; set; } = "";
     public DateTime FirstSeen { get; set; }
     public DateTime LastSeen { get; set; }
@@ -396,6 +407,14 @@ public class StatsController : Controller
         if (!body.ResolveWindow()) return BadRequest(AnalyticsWindow.Invalid);
         var query = body.Parse();
         var rows = await _queryClient.NamedQueryAsync<RaspSummaryRow>("rasp_summary__v1", RaspArgs(query), cancellationToken);
+        return Ok(rows);
+    }
+
+    [HttpGet("/api/_stats/rasp/health")]
+    public async Task<IActionResult> RaspHealth([FromQuery] QueryParams body, CancellationToken cancellationToken)
+    {
+        if (!body.ResolveWindow()) return BadRequest(AnalyticsWindow.Invalid);
+        var rows = await _queryClient.NamedQueryAsync<RaspHealthRow>("rasp_health__v1", RaspArgs(body.Parse()), cancellationToken);
         return Ok(rows);
     }
 

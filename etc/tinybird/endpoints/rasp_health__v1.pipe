@@ -1,0 +1,23 @@
+TOKEN "aptabase-api" READ
+
+NODE endpoint
+SQL >
+
+%
+SELECT uniqExact(session_id) AS Sessions,
+       uniqExactIf(session_id, state IN ('noFindings','findings')) AS Completed,
+       uniqExactIf(session_id, state IN ('noFindings','findings','degraded','failed','scanning','unsupported')) AS Reporting,
+       uniqExactIf(session_id, state = 'failed') AS Failed,
+       uniqExactIf(session_id, state = 'degraded') AS Degraded,
+       uniqExactIf(session_id, state = 'unsupported') AS Unsupported
+FROM (
+  SELECT session_id, if(event_name = 'security_engine_health', JSONExtractString(string_props, 'state'), '') AS state
+  FROM events
+  PREWHERE app_id = {{String(app_id)}} AND timestamp BETWEEN {{String(date_from)}} AND {{String(date_to)}}
+  WHERE session_id != ''
+  {% if defined(country_code) %} AND country_code = {{String(country_code)}} {% end %}
+  {% if defined(os_name) %} AND os_name = {{String(os_name)}} {% end %}
+  {% if defined(app_version) %} AND app_version = {{String(app_version)}} {% end %}
+)
+
+TYPE endpoint

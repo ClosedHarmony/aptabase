@@ -4,7 +4,7 @@ import { ErrorState } from "@components/ErrorState";
 import { LoadingState } from "@components/LoadingState";
 import { formatDate } from "@fns/format-date";
 import { formatNumber } from "@fns/format-number";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Country } from "../dashboard/Country";
 import { OS } from "../dashboard/OS";
 import { TopNTitle } from "../dashboard/TopNTitle";
@@ -28,7 +28,12 @@ function HeaderCell(props: { children: React.ReactNode; align?: "right" }) {
 
 function SessionRow(props: { row: RaspSession; appId: string }) {
   const { row } = props;
-  const context = [row.deviceModel, row.appVersion ? `v${row.appVersion}` : ""].filter(Boolean).join(" · ");
+  const [params, setParams] = useSearchParams();
+  function filter(key: string, value: string) {
+    const next = new URLSearchParams(params);
+    next.set(key, value);
+    setParams(next, { preventScrollReset: true });
+  }
 
   return (
     <tr className="border-b last:border-b-0 hover:bg-accent/50">
@@ -36,11 +41,13 @@ function SessionRow(props: { row: RaspSession; appId: string }) {
         <Link to={`/${props.appId}/live/${row.id}`} className="font-medium tabular-nums hover:underline" preventScrollReset={true}>
           {shortSessionId(row.id)}
         </Link>
-        {context && <div className="text-muted-foreground text-xs">{context}</div>}
+        <div className="text-muted-foreground text-xs">{row.deviceModel} {row.appVersion && (
+          <button className="hover:underline" onClick={() => filter("appVersion", row.appVersion)}>v{row.appVersion}</button>
+        )}</div>
       </td>
       <td className="py-2 align-top">
         <div className="flex flex-wrap items-center gap-1">
-          <OS name={row.osName} />
+          <button onClick={() => filter("osName", row.osName)} aria-label={`Filter by ${row.osName}`}><OS name={row.osName} /></button>
           <span className="text-muted-foreground text-xs">{row.osVersion}</span>
           {row.countryCode && <Country countryCode={row.countryCode} />}
         </div>
@@ -56,6 +63,10 @@ function SessionRow(props: { row: RaspSession; appId: string }) {
             <span className="text-muted-foreground text-xs leading-5">+{row.threatCount - MAX_THREAT_BADGES}</span>
           )}
         </div>
+        {!!row.reasons?.length && <details className="mt-1 text-xs">
+          <summary className="cursor-pointer text-muted-foreground">Finding details</summary>
+          <ul>{row.reasons.map(reason => <li className="break-all" key={reason}>{reason}</li>)}</ul>
+        </details>}
       </td>
       <td className="py-2 align-top text-right tabular-nums">
         {row.critical > 0 ? <Badge variant="destructive">{formatNumber(row.critical)}</Badge> : 0}

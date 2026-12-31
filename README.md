@@ -1,3 +1,9 @@
+## Security analytics / 安全分析
+
+The Security page groups client-reported `rasp_*` findings by severity, reason and session. Filter by platform, version or threat and expand a session for up to 12 distinct finding descriptions. `security_engine_health` is separate. Coverage uses all observed sessions in the selected date, country, OS and version. Failure and degradation rates use only sessions reporting engine health. States can overlap. The dashboard never accepts a client property as independent verification. Keep proofs and authorization decisions in the host backend.
+
+安全页展示客户端自报的风险、趋势及会话关联。可按平台、版本和威胁筛选，展开会话查看检测原因。覆盖率按所选范围内有完整扫描的会话数除以全部观测会话数计算。失败率、降级率以有引擎状态报告的会话为分母，一个会话可能出现多种状态。未上报不能视为安全。客户端声明的验证结果不作为服务端证据。
+
 <div align="center">
   <a href="https://github.com/aptabase/aptabase">
     <img src="https://aptabase.com/og.png" alt="Aptabase"/>

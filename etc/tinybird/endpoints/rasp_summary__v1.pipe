@@ -16,6 +16,9 @@ WHERE 1 = 1
 AND timestamp BETWEEN {{String(date_from)}} AND {{String(date_to)}}
 {% end %}
 AND startsWith(event_name, 'rasp_')
+{% if defined(event_name) %}
+AND event_name = {{String(event_name)}}
+{% end %}
 {% if defined(country_code) %}
 AND country_code = {{String(country_code)}}
 {% end %}

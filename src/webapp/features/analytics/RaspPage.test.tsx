@@ -16,6 +16,9 @@ vi.mock("@components/Page", () => ({
 vi.mock("./CurrentFilters", () => ({ CurrentFilters: () => null }));
 vi.mock("./mode/BuildModeSelector", () => ({ BuildModeSelector: () => null }));
 vi.mock("./mode/DebugModeBanner", () => ({ DebugModeBanner: () => null }));
+vi.mock("./rasp/RaspHealthWidget", () => ({
+  RaspHealthWidget: (props: { appId: string }) => <p>health:{props.appId}</p>,
+}));
 vi.mock("./rasp/RaspSessionsWidget", () => ({
   RaspSessionsWidget: (props: { appId: string }) => <p>sessions:{props.appId}</p>,
 }));
@@ -57,6 +60,7 @@ describe("RaspPage", () => {
     currentApp = app;
     const view = renderPage();
     expect(view.getByText("Security")).toBeTruthy();
+    expect(view.getByText("health:a1")).toBeTruthy();
     expect(view.getByText("trend:a1")).toBeTruthy();
     expect(view.getByText("summary:a1")).toBeTruthy();
     expect(view.getByText("sessions:a1")).toBeTruthy();
